@@ -1,6 +1,6 @@
-//! Paper (warm ivory and sage) and Ink (charcoal and muted jade).
+//! Paper (warm ivory and sage) and Ink (charcoal and blue).
 //!
-//! Quiet, layered surfaces keep the writing in focus. Teal and jade provide
+//! Quiet, layered surfaces keep the writing in focus. Teal and blue provide
 //! restrained emphasis, while text and semantic tones retain WCAG AA contrast
 //! across the writing surface, sidebar, canvas, and raised controls.
 
@@ -208,24 +208,24 @@ const PAPER: Tokens = Tokens {
 };
 
 const INK: Tokens = Tokens {
-    canvas: rgb(0x191E1C),
-    surface: rgb(0x202624),
-    panel: rgb(0x1C2220),
-    raised: rgb(0x29312D),
-    track: rgb(0x303B35),
-    accent: rgb(0x93B9A6),
-    accent_hover: rgb(0xADCBBB),
-    accent_text: rgb(0x18241E),
+    canvas: rgb(0x121212),
+    surface: rgb(0x151515),
+    panel: rgb(0x151515),
+    raised: rgb(0x1F1F1F),
+    track: rgb(0x262626),
+    accent: rgb(0x5686C4),
+    accent_hover: rgb(0x6A95CB),
+    accent_text: Color::BLACK,
     ink: rgb(0xE9EDE5),
-    muted: rgb(0xADB8AE),
-    border: rgb(0x303B35),
-    border_strong: rgb(0x4F6156),
-    link: rgb(0xA0C9B4),
-    selection: rgb(0x384F43),
+    muted: rgb(0xA9ACA7),
+    border: rgb(0x373836),
+    border_strong: rgb(0x5D5E5C),
+    link: rgb(0x608DC8),
+    selection: rgb(0x324050),
     success: rgb(0xAAC696),
     warning: rgb(0xD9BB80),
     danger: rgb(0xE5A39A),
-    focus: rgb(0x93B9A6),
+    focus: rgb(0x5686C4),
     dark: true,
 };
 
@@ -749,6 +749,15 @@ mod tests {
 
     #[test]
     fn themes_keep_editorial_colors_and_readable_text() {
+        assert_eq!(
+            Customization::default().colors(Appearance::Dark),
+            Colors {
+                accent: rgb(0x5686C4),
+                page: rgb(0x151515),
+                sidebar: rgb(0x151515),
+                text: rgb(0xE9EDE5),
+            }
+        );
         for appearance in [Appearance::Light, Appearance::Dark] {
             let theme = custom(appearance, None);
             let t = tokens_of(&theme);
@@ -784,6 +793,7 @@ mod tests {
                 ("surface", t.surface),
                 ("panel", t.panel),
                 ("canvas", t.canvas),
+                ("raised", t.raised),
             ] {
                 assert!(
                     t.selection.relative_contrast(surface) >= 1.15,
