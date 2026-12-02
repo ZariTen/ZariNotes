@@ -3,7 +3,7 @@
 # Default is a user install (~/.local, no root). System-wide: sudo PREFIX=/usr ./install.sh
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+root=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
 if [ -n "${ROOT:-}" ]; then
   root=$ROOT
 fi
@@ -17,10 +17,10 @@ fi
 install -Dm644 "$root/assets/zarinotes.desktop" "$prefix/share/applications/zarinotes.desktop"
 install -Dm644 "$root/assets/icon.svg" "$prefix/share/icons/hicolor/scalable/apps/zarinotes.svg"
 
-if command -v update-desktop-database >/dev/null 2>&1; then
+if [ "${SKIP_CACHE_UPDATE:-}" != 1 ] && command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$prefix/share/applications" || true
 fi
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+if [ "${SKIP_CACHE_UPDATE:-}" != 1 ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$prefix/share/icons/hicolor" || true
 fi
 

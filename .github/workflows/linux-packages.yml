@@ -1,0 +1,76 @@
+name: Linux packages
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - format: deb
+            build_image: docker.io/library/rust:1.96-trixie
+            test_image: docker.io/library/debian:13
+          - format: rpm
+            build_image: registry.fedoraproject.org/fedora:44
+            test_image: registry.fedoraproject.org/fedora:44
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build package
+        env:
+          FORMAT: ${{ matrix.format }}
+          BUILD_IMAGE: ${{ matrix.build_image }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          docker run --rm -e GITHUB_REF_TYPE -e GITHUB_REF_NAME -e CARGO_TARGET_DIR=/tmp/target \
+            -v "$PWD:/src:ro" -v "$RUNNER_TEMP/dist:/dist" -w /src "$BUILD_IMAGE" \
+            bash packaging/container-build.sh "$FORMAT" /dist
+      - name: Test installation in a clean container
+        env:
+          FORMAT: ${{ matrix.format }}
+          TEST_IMAGE: ${{ matrix.test_image }}
+        run: |
+          docker run --rm -e FORMAT -v "$PWD:/src:ro" -v "$RUNNER_TEMP/dist:/dist:ro" "$TEST_IMAGE" \
+            bash -ec 'bash /src/packaging/smoke-install.sh /dist/*."$FORMAT"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zarinotes-${{ matrix.format }}
+          path: ${{ runner.temp }}/dist/*.${{ matrix.format }}
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: zarinotes-*
+          merge-multiple: true
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          tagged_commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq '.sha')
+          test "$tagged_commit" = "$GITHUB_SHA"
+          sha256sum -- *.deb *.rpm > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "ZariNotes $GITHUB_REF_NAME" -- *.deb *.rpm SHA256SUMS

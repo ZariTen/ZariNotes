@@ -6,7 +6,21 @@ ZariNotes is an offline Markdown writer. It is free software, written in Rust wi
 
 ## Install
 
-Linux. `./install.sh` builds the release binary and installs it, the desktop entry, and the icon under `~/.local` (no root). `~/.local/bin` must be on `PATH`. System-wide: `sudo PREFIX=/usr ./install.sh`. Log out and back in if the launcher does not show the new entry.
+Download the package for x86-64 from [GitHub Releases](https://github.com/ZariTen/ZariNotes/releases). From the download folder, open it with your software installer or run the matching command below. Replace the filename with the one you downloaded.
+
+```sh
+# Debian 13
+sudo apt install ./zarinotes_0.1.0-1_amd64.deb
+
+# Fedora 44 or later
+sudo dnf install ./zarinotes-0.1.0-1.fc44.x86_64.rpm
+```
+
+On Bazzite or another Fedora Atomic desktop, install the RPM with `dnf` **inside a Fedora Distrobox**, then run `distrobox-export --app zarinotes` from inside the box to add it to your app menu.
+
+To update, install the newer package the same way. Releases include `SHA256SUMS` if you want to verify your download.
+
+Alternatively, `./install.sh` builds the release binary and installs it, the desktop entry, and the icon under `~/.local` (no root). `~/.local/bin` must be on `PATH`. Log out and back in if the launcher does not show the new entry.
 
 Nix installs that same desktop entry. Add the flake as an input:
 
