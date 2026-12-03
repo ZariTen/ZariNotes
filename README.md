@@ -12,8 +12,8 @@ Download the package for x86-64 from [GitHub Releases](https://github.com/ZariTe
 # Debian 13
 sudo apt install ./zarinotes_0.1.0-1_amd64.deb
 
-# Fedora 44 or later
-sudo dnf install ./zarinotes-0.1.0-1.fc44.x86_64.rpm
+# Fedora 45
+sudo dnf install ./zarinotes-0.1.0-1.fc45.x86_64.rpm
 ```
 
 On Bazzite or another Fedora Atomic desktop, install the RPM with `dnf` **inside a Fedora Distrobox**, then run `distrobox-export --app zarinotes` from inside the box to add it to your app menu.
