@@ -14,6 +14,8 @@ use iced::{Color, Font, Theme};
 pub struct Settings {
     /// Use a monospace base font (source mode) instead of the proportional one.
     pub mono: bool,
+    /// The active find result, in editor-local line and byte coordinates.
+    pub find_match: Option<(usize, Range<usize>)>,
 }
 
 type Spans = Vec<(Range<usize>, Kind)>;
@@ -34,6 +36,7 @@ pub enum Kind {
     Quote,
     Strike,
     CodeLine,
+    FindMatch,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -45,6 +48,7 @@ pub struct Highlight {
 pub struct Highlighter {
     mono: bool,
     current: usize,
+    find_match: Option<(usize, Range<usize>)>,
     /// `in_fence[i]` = whether line `i` starts inside a fenced code block.
     in_fence: Vec<bool>,
 }
@@ -58,6 +62,7 @@ impl highlighter::Highlighter for Highlighter {
         Self {
             mono: settings.mono,
             current: 0,
+            find_match: settings.find_match.clone(),
             in_fence: vec![false],
         }
     }
@@ -73,7 +78,15 @@ impl highlighter::Highlighter for Highlighter {
 
     fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
         let fenced = self.in_fence.get(self.current).copied().unwrap_or(false);
-        let (spans, fenced_after) = spans(line, fenced);
+        let (mut spans, fenced_after) = spans(line, fenced);
+        // Selection painting requires editor focus in iced. Use a text
+        // highlight so the result remains visible while typing in Find.
+        if let Some((index, range)) = &self.find_match
+            && *index == self.current
+            && line.get(range.clone()).is_some()
+        {
+            spans.push((range.clone(), Kind::FindMatch));
+        }
 
         self.in_fence.truncate(self.current + 1);
         self.in_fence.push(fenced_after);
@@ -112,6 +125,7 @@ fn look_of(kind: Kind, base: Font, theme: &Theme) -> (Option<Color>, Option<Font
         Kind::Link => (Some(theme.palette().primary), None),
         Kind::Quote => (Some(ink.scale_alpha(0.75)), Some(italic_font(base))),
         Kind::Strike => (Some(ink.scale_alpha(0.55)), None),
+        Kind::FindMatch => (Some(theme.palette().warning), Some(bold_font(base))),
     }
 }
 

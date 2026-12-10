@@ -29,6 +29,17 @@ impl Live {
 
     /// Put the cursor at a document position, loading its segment into the editor.
     pub(super) fn set_cursor(&mut self, pos: Position) -> Task<Msg> {
+        self.move_cursor_to(pos);
+        self.focus()
+    }
+
+    /// Reveal a result without taking keyboard focus from the find field.
+    pub(crate) fn reveal_match(&mut self, pos: Position) -> Task<Msg> {
+        self.move_cursor_to(pos);
+        self.scroll_into_view()
+    }
+
+    fn move_cursor_to(&mut self, pos: Position) {
         let line = pos.line.min(self.lines.len() - 1);
         self.active = self.segment_at(line);
         let range = self.segments[self.active].lines.clone();
@@ -41,7 +52,6 @@ impl Live {
             },
             selection: None,
         });
-        self.focus()
     }
 
     /// Write the editor's text back into `lines` and re-segment around the cursor.

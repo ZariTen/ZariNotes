@@ -1,5 +1,7 @@
 //! The window: editor surface and footer.
 
+use std::ops::Range;
+
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::text_editor::{Binding, Content, KeyPress};
 use iced::widget::{
@@ -18,15 +20,14 @@ use crate::theme;
 
 impl App {
     pub(super) fn view(&self) -> Element<'_, Message> {
-        let content = if self.doc.is_some() {
-            column![
-                self.editor_header(),
-                rule::horizontal(1),
-                self.editor_pane()
-            ]
-        } else {
-            column![self.editor_pane()]
-        };
+        let mut content = column![];
+        if self.doc.is_some() {
+            content = content.push(self.editor_header()).push(rule::horizontal(1));
+            if let Some(find_bar) = self.find_bar() {
+                content = content.push(find_bar).push(rule::horizontal(1));
+            }
+        }
+        let content = content.push(self.editor_pane());
         let page = container(content)
             .style(writing_surface)
             .clip(true)
@@ -80,13 +81,17 @@ impl App {
     }
 
     fn editor_pane(&self) -> Element<'_, Message> {
+        let find_match = self.find_match();
         match &self.doc {
             Some(Doc::Live(live)) => {
                 let note_dir = self.note_dir();
-                live.view(&self.app_theme(), note_dir.as_deref())
+                live.view(&self.app_theme(), note_dir.as_deref(), find_match)
                     .map(Message::Live)
             }
-            Some(Doc::Source(content)) => source_editor(content),
+            Some(Doc::Source(content)) => source_editor(
+                content,
+                find_match.map(|(position, range)| (position.line, range)),
+            ),
             None => self.empty_editor(),
         }
     }
@@ -231,13 +236,19 @@ impl App {
     }
 }
 
-fn source_editor(content: &Content) -> Element<'_, Message> {
+fn source_editor(
+    content: &Content,
+    find_match: Option<(usize, Range<usize>)>,
+) -> Element<'_, Message> {
     text_editor(content)
         .id(SOURCE_EDITOR_ID)
         .placeholder("Start writing Markdown…")
         .on_action(Message::Edit)
         .highlight_with::<highlight::Highlighter>(
-            highlight::Settings { mono: true },
+            highlight::Settings {
+                mono: true,
+                find_match,
+            },
             highlight::to_format,
         )
         .key_binding(editor_bindings)
@@ -278,6 +289,7 @@ pub(super) fn shortcut(key: keyboard::Key<&str>, modifiers: Modifiers) -> Option
         live::Msg::Undo => Some(Message::Undo),
         live::Msg::Redo => Some(Message::Redo),
         live::Msg::Paste => Some(Message::Paste),
+        live::Msg::Find => Some(Message::OpenFind),
         _ => None,
     }
 }

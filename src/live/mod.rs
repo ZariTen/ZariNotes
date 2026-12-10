@@ -52,6 +52,7 @@ pub enum Msg {
     ToggleMode,
     Undo,
     Redo,
+    Find,
     /// Ctrl+V. The app checks the clipboard for an image before pasting text.
     Paste,
     /// Left button released. Ends a drag selection.
@@ -88,6 +89,7 @@ pub enum Outcome {
     Link(String),
     Undo,
     Redo,
+    Find,
     /// Ctrl+V. The app checks the clipboard for an image before pasting text.
     Paste,
 }
@@ -158,6 +160,10 @@ impl Live {
         self.lines.join("\n")
     }
 
+    pub(crate) fn lines(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().map(String::as_str)
+    }
+
     /// Cursor position in document coordinates.
     pub fn cursor(&self) -> Position {
         let caret = self.editor.cursor().position;
@@ -199,6 +205,7 @@ impl Live {
             Msg::ToggleMode => (Task::none(), Outcome::ToggleMode),
             Msg::Undo => (Task::none(), Outcome::Undo),
             Msg::Redo => (Task::none(), Outcome::Redo),
+            Msg::Find => (Task::none(), Outcome::Find),
             Msg::Paste => (Task::none(), Outcome::Paste),
             Msg::DragEnd => self.drag_end(),
             Msg::Modifiers(modifiers) => {

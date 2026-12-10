@@ -48,6 +48,7 @@ impl App {
 
     fn show_opened(&mut self, rel: PathBuf, body: &str) -> Task<Message> {
         self.notice = None;
+        self.find = None;
         self.expand_ancestors(&rel);
         self.current = Some(rel);
         self.history.clear();
@@ -106,6 +107,9 @@ impl App {
 
     pub(super) fn sync_dirty(&mut self) {
         self.dirty = self.text().as_ref() != self.saved.as_ref();
+        if let (Some(find), Some(doc)) = (&mut self.find, &self.doc) {
+            find.refresh(doc);
+        }
     }
 
     /// Run `apply`, snapshotting the note first when `kind` starts a new undo step.
@@ -186,7 +190,17 @@ impl App {
         let (Some(text), Some(cursor)) = (self.text(), self.cursor()) else {
             return Task::none();
         };
-        self.load(&text, cursor)
+        let task = self.load(&text, cursor);
+        if let (Some(find), Some(doc)) = (&mut self.find, &self.doc) {
+            find.refresh(doc);
+            let task = if self.find_match().is_some() {
+                self.reveal_find_match()
+            } else {
+                task
+            };
+            return task.chain(iced::widget::operation::focus(super::find::FIND_INPUT_ID));
+        }
+        task
     }
 
     /// Follow a link clicked in the preview: other notes open in the app,
@@ -277,6 +291,7 @@ impl App {
 
     /// Forget the open note without saving it.
     pub(super) fn close_note(&mut self) {
+        self.find = None;
         self.current = None;
         self.doc = None;
         self.dirty = false;

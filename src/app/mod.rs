@@ -2,6 +2,7 @@
 
 mod create;
 mod document;
+mod find;
 mod history;
 mod paste;
 mod settings;
@@ -75,6 +76,7 @@ struct App {
     create: Option<CreatePrompt>,
     /// Sidebar filter. Empty shows the full tree.
     filter: String,
+    find: Option<find::Find>,
     /// Problem worth showing in the footer. Routine success is not stored.
     notice: Option<String>,
     appearance: Appearance,
@@ -160,7 +162,16 @@ enum Message {
     Save,
     Undo,
     Redo,
+    ApplyHistory {
+        undo: bool,
+    },
     FilterChanged(String),
+    OpenFind,
+    FindChanged(String),
+    FindStep {
+        backwards: bool,
+    },
+    CloseFind,
     /// Right-click. `parent` is the folder to create in; empty is the workspace root.
     /// `clicked` is the note or folder under the cursor, if any.
     AskCreate {
@@ -207,6 +218,7 @@ impl App {
             history: history::History::default(),
             create: None,
             filter: String::new(),
+            find: None,
             notice: None,
             appearance,
             customization,
@@ -276,13 +288,19 @@ impl App {
                 self.save();
                 Task::none()
             }
-            Message::Undo => self.undo(),
-            Message::Redo => self.redo(),
+            Message::Undo => self.request_history(true),
+            Message::Redo => self.request_history(false),
+            Message::ApplyHistory { undo: true } => self.undo(),
+            Message::ApplyHistory { undo: false } => self.redo(),
             Message::FilterChanged(filter) => {
                 self.filter = filter;
                 self.create = None;
                 Task::none()
             }
+            Message::OpenFind => self.open_find(),
+            Message::FindChanged(query) => self.change_find(query),
+            Message::FindStep { backwards } => self.step_find(backwards),
+            Message::CloseFind => self.close_find(),
             Message::AskCreate {
                 parent,
                 at,
@@ -298,6 +316,9 @@ impl App {
                 Task::none()
             }
             Message::CloseOverlay => {
+                if self.create.is_none() && !self.settings.open {
+                    return self.close_find();
+                }
                 self.create = None;
                 self.settings.open = false;
                 Task::none()
@@ -415,9 +436,10 @@ impl App {
             }
             live::Outcome::ToggleMode => self.toggle_mode(),
             live::Outcome::Link(url) => Task::batch([task, self.open_link(&url)]),
-            live::Outcome::Undo => self.undo(),
-            live::Outcome::Redo => self.redo(),
+            live::Outcome::Undo => self.request_history(true),
+            live::Outcome::Redo => self.request_history(false),
             live::Outcome::Paste => Task::batch([task, self.paste()]),
+            live::Outcome::Find => self.open_find(),
         }
     }
 
@@ -447,9 +469,9 @@ impl App {
         if self.live_is_resizing() {
             parts.push(event::listen_with(live_resize));
         }
-        // Escape closes the create menu or settings even when a text field
+        // Escape closes the active overlay or find bar even when a text field
         // already handled the key.
-        if self.create.is_some() || self.settings.open {
+        if self.create.is_some() || self.settings.open || self.find.is_some() {
             parts.push(event::listen_with(dismiss_on_escape));
         }
         Subscription::batch(parts)
@@ -527,6 +549,17 @@ fn live_resize(event: Event, _status: event::Status, _window: iced::window::Id) 
 #[cfg(test)]
 mod visual_workflow_tests {
     use super::*;
+
+    #[test]
+    fn ctrl_f_is_recognized_as_a_note_shortcut() {
+        assert!(matches!(
+            view::shortcut(keyboard::Key::Character("f"), keyboard::Modifiers::COMMAND),
+            Some(Message::OpenFind)
+        ));
+        assert!(
+            view::shortcut(keyboard::Key::Character("f"), keyboard::Modifiers::empty()).is_none()
+        );
+    }
 
     #[test]
     fn new_note_opens_a_focused_root_note_prompt() {

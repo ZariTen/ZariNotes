@@ -42,6 +42,10 @@ Nix installs that same desktop entry. Add the flake as an input:
 
 Or, without a configuration: `nix profile install github:ZariTen/ZariNotes`. Log out and back in if the launcher does not pick up the new entry. `nix run github:ZariTen/ZariNotes` starts it without installing.
 
+## Find in a note
+
+Press **Ctrl+F** (**Cmd+F** on macOS) to find text in the open note in either Live or Source mode. Search ignores case. Press **Enter** for the next match, use **Previous** to go back, or press **Esc** to close Find.
+
 ## Build & run
 
 On NixOS / with Nix flakes:

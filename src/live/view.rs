@@ -1,11 +1,12 @@
 //! Rendered Markdown, with the cursor's segment shown as source.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use iced::advanced::widget::Id;
 use iced::font::Weight;
 use iced::keyboard::{Key, Modifiers, key::Named};
-use iced::widget::text_editor::{Binding, KeyPress};
+use iced::widget::text_editor::{Binding, KeyPress, Position};
 use iced::widget::{
     checkbox, column, container, image, markdown, mouse_area, rich_text, row, scrollable, space,
     stack, text, text_editor,
@@ -20,12 +21,22 @@ use crate::images;
 use crate::theme;
 
 impl Live {
-    pub fn view<'a>(&'a self, theme: &Theme, note_dir: Option<&Path>) -> Element<'a, Msg> {
+    pub fn view<'a>(
+        &'a self,
+        theme: &Theme,
+        note_dir: Option<&Path>,
+        find_match: Option<(Position, Range<usize>)>,
+    ) -> Element<'a, Msg> {
         let settings = markdown_settings(theme);
         let note_dir = note_dir.map(Path::to_path_buf);
+        let find_match = find_match.and_then(|(position, range)| {
+            self.editor_lines
+                .contains(&position.line)
+                .then(|| (position.line - self.editor_lines.start, range))
+        });
         scrollable(
             container(
-                column(self.blocks(settings, note_dir.as_ref()))
+                column(self.blocks(settings, note_dir.as_ref(), find_match))
                     .max_width(780)
                     .padding([40, 40]),
             )
@@ -48,6 +59,7 @@ impl Live {
         &'a self,
         settings: markdown::Settings,
         note_dir: Option<&PathBuf>,
+        find_match: Option<(usize, Range<usize>)>,
     ) -> Vec<Element<'a, Msg>> {
         let mut blocks = Vec::with_capacity(self.segments.len());
         for (i, seg) in self.segments.iter().enumerate() {
@@ -57,13 +69,13 @@ impl Live {
             if !self.editor_lines.contains(&start) {
                 blocks.push(self.rendered(i, seg, settings, note_dir));
             } else if start == self.editor_lines.start {
-                blocks.push(self.editor_view());
+                blocks.push(self.editor_view(find_match.clone()));
             }
         }
         blocks
     }
 
-    fn editor_view(&self) -> Element<'_, Msg> {
+    fn editor_view(&self, find_match: Option<(usize, Range<usize>)>) -> Element<'_, Msg> {
         let caret = self.caret_edges();
         let line_text = self.editor_line_text();
         let editor = text_editor(&self.editor)
@@ -72,7 +84,10 @@ impl Live {
             .size(TEXT_SIZE)
             .padding(0)
             .highlight_with::<highlight::Highlighter>(
-                highlight::Settings { mono: false },
+                highlight::Settings {
+                    mono: false,
+                    find_match,
+                },
                 highlight::to_format,
             )
             .key_binding(move |key_press: KeyPress| editor_key(&caret, &line_text, key_press))
@@ -224,8 +239,8 @@ fn editor_key(caret: &CaretEdges, line: &str, key_press: KeyPress) -> Option<Bin
 }
 
 /// Ctrl+S saves, Ctrl+E toggles live preview, Ctrl+Z undoes, Ctrl+Shift+Z and
-/// Ctrl+Y redo, Ctrl+V pastes. The app maps these onto its own messages, so
-/// both editors and the window share one table.
+/// Ctrl+Y redo, Ctrl+V pastes, Ctrl+F opens find. Both editors and the
+/// window share one table.
 pub fn command(key: Key<&str>, modifiers: Modifiers) -> Option<Msg> {
     if !modifiers.command() {
         return None;
@@ -238,6 +253,7 @@ pub fn command(key: Key<&str>, modifiers: Modifiers) -> Option<Msg> {
         Key::Character("y" | "Y") if !modifiers.shift() => Some(Msg::Redo),
         Key::Character("z" | "Z") => Some(Msg::Undo),
         Key::Character("v") if !modifiers.alt() => Some(Msg::Paste),
+        Key::Character("f" | "F") if !modifiers.alt() && !modifiers.shift() => Some(Msg::Find),
         _ => None,
     }
 }
