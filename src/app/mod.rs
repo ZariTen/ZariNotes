@@ -425,11 +425,7 @@ impl App {
     fn finish_live(&mut self, task: Task<live::Msg>, outcome: live::Outcome) -> Task<Message> {
         let task = task.map(Message::Live);
         match outcome {
-            live::Outcome::None => task,
-            live::Outcome::Changed => {
-                self.sync_dirty();
-                task
-            }
+            live::Outcome::None | live::Outcome::Changed => task,
             live::Outcome::Save => {
                 self.save();
                 task

@@ -105,33 +105,28 @@ impl App {
         })
     }
 
-    pub(super) fn sync_dirty(&mut self) {
-        self.dirty = self.text().as_ref() != self.saved.as_ref();
+    fn sync_dirty(&mut self, text: Option<&str>) {
+        self.dirty = text != self.saved.as_deref();
         if let (Some(find), Some(doc)) = (&mut self.find, &self.doc) {
             find.refresh(doc);
         }
     }
 
     /// Run `apply`, snapshotting the note first when `kind` starts a new undo step.
-    pub(super) fn record_edit<T>(
-        &mut self,
-        kind: EditKind,
-        apply: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        let before = self.text_before_new_step(kind);
+    fn record_edit<T>(&mut self, kind: EditKind, apply: impl FnOnce(&mut Self) -> T) -> T {
+        let pending = self
+            .history
+            .begin(kind)
+            .and_then(|step| Some((step, self.capture()?)));
         let result = apply(self);
-        if let Some(before) = before {
-            let changed = self.text().as_deref() != Some(before.as_str());
-            self.history.finish(changed);
+        let text = self.text();
+        if let Some((step, before)) = pending
+            && text.as_deref() != Some(&before.text)
+        {
+            self.history.commit(step, before);
         }
-        self.sync_dirty();
+        self.sync_dirty(text.as_deref());
         result
-    }
-
-    fn text_before_new_step(&mut self, kind: EditKind) -> Option<String> {
-        let snap = self.capture()?;
-        let text = snap.text.clone();
-        self.history.begin(kind, snap).then_some(text)
     }
 
     /// Run `apply` as `input` says: a recorded edit, a caret move that ends
@@ -178,7 +173,7 @@ impl App {
             return Task::none();
         };
         let task = self.load(&snap.text, snap.cursor);
-        self.sync_dirty();
+        self.sync_dirty(self.text().as_deref());
         task
     }
 

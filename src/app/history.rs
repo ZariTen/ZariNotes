@@ -61,56 +61,12 @@ fn edit_kind(edit: &Edit, selected: bool) -> EditKind {
     }
 }
 
-struct Planned {
-    starts_new: bool,
-    group: Option<Group>,
-}
+/// A new undo step isn't committed until the note actually changes.
+pub(super) struct NewStep(Option<Group>);
 
-fn plan(open: Option<Group>, kind: EditKind) -> Planned {
-    match kind {
-        EditKind::Insert(c) => plan_insert(open, c),
-        EditKind::Backspace => same_group(open, Group::Backspace),
-        EditKind::Delete => same_group(open, Group::Delete),
-        EditKind::Other => Planned {
-            starts_new: true,
-            group: None,
-        },
-    }
-}
-
-fn plan_insert(open: Option<Group>, c: char) -> Planned {
-    if c.is_whitespace() {
-        return plan_space(open);
-    }
-    same_group(open, Group::Insert)
-}
-
-/// A space stays with the word it closed, or with a run of spaces (a tab).
-fn plan_space(open: Option<Group>) -> Planned {
-    let continues_word = matches!(open, Some(Group::Insert | Group::Space));
-    Planned {
-        starts_new: !continues_word,
-        group: Some(Group::Space),
-    }
-}
-
-fn same_group(open: Option<Group>, group: Group) -> Planned {
-    let continues = open == Some(group);
-    Planned {
-        starts_new: !continues,
-        group: Some(group),
-    }
-}
-
-#[derive(Clone)]
 pub(super) struct Snapshot {
     pub text: String,
     pub cursor: Position,
-}
-
-/// Previous grouping, kept so a no-op edit can put it back.
-struct Armed {
-    previous: Option<Group>,
 }
 
 #[derive(Default)]
@@ -118,39 +74,35 @@ pub(super) struct History {
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     grouping: Option<Group>,
-    armed: Option<Armed>,
 }
 
 impl History {
-    pub(super) fn begin(&mut self, kind: EditKind, current: Snapshot) -> bool {
-        let planned = plan(self.grouping, kind);
-        if !planned.starts_new {
-            self.grouping = planned.group;
-            return false;
+    /// Continuing an open group needs no snapshot. A trailing space belongs
+    /// to the previous word, but typing after it starts the next word.
+    pub(super) fn begin(&mut self, kind: EditKind) -> Option<NewStep> {
+        let group = match kind {
+            EditKind::Insert(c) if c.is_whitespace() => Group::Space,
+            EditKind::Insert(_) => Group::Insert,
+            EditKind::Backspace => Group::Backspace,
+            EditKind::Delete => Group::Delete,
+            EditKind::Other => return Some(NewStep(None)),
+        };
+        if self.grouping == Some(group)
+            || matches!((self.grouping, group), (Some(Group::Insert), Group::Space))
+        {
+            self.grouping = Some(group);
+            return None;
         }
-        self.armed = Some(Armed {
-            previous: self.grouping,
-        });
-        self.undo.push(current);
+        Some(NewStep(Some(group)))
+    }
+
+    pub(super) fn commit(&mut self, step: NewStep, before: Snapshot) {
+        self.grouping = step.0;
+        self.redo.clear();
+        self.undo.push(before);
         if self.undo.len() > LIMIT {
             self.undo.drain(0..self.undo.len() - LIMIT);
         }
-        self.grouping = planned.group;
-        true
-    }
-
-    /// Drop the snapshot from [`begin`] when the edit was a no-op.
-    /// A real edit discards the redo stack.
-    pub(super) fn finish(&mut self, changed: bool) {
-        let Some(armed) = self.armed.take() else {
-            return;
-        };
-        if changed {
-            self.redo.clear();
-            return;
-        }
-        self.undo.pop();
-        self.grouping = armed.previous;
     }
 
     pub(super) fn close(&mut self) {
@@ -163,7 +115,6 @@ impl History {
 
     pub(super) fn undo(&mut self, current: Snapshot) -> Option<Snapshot> {
         self.grouping = None;
-        self.armed = None;
         let prev = self.undo.pop()?;
         self.redo.push(current);
         Some(prev)
@@ -171,7 +122,6 @@ impl History {
 
     pub(super) fn redo(&mut self, current: Snapshot) -> Option<Snapshot> {
         self.grouping = None;
-        self.armed = None;
         let next = self.redo.pop()?;
         self.undo.push(current);
         Some(next)
@@ -195,12 +145,12 @@ mod tests {
 
     /// Apply `kind` the way the editor does, against a stand-in document.
     fn apply(history: &mut History, kind: EditKind, text: &mut String, next: &str) {
-        let before = text.clone();
-        let stored = history.begin(kind, snap(&before, before.len()));
-        *text = next.into();
-        if stored {
-            history.finish(text != &before);
+        if let Some(step) = history.begin(kind)
+            && text != next
+        {
+            history.commit(step, snap(text, text.len()));
         }
+        *text = next.into();
     }
 
     #[test]
@@ -212,7 +162,7 @@ mod tests {
             next.push(c);
             apply(&mut history, EditKind::Insert(c), &mut text, &next);
         }
-        assert_eq!(text, "hi there");
+
         let prev = history.undo(snap(&text, text.len())).unwrap();
         assert_eq!(prev.text, "hi ");
         let prev = history.undo(snap(&prev.text, prev.text.len())).unwrap();
@@ -258,34 +208,39 @@ mod tests {
 
     #[test]
     fn a_noop_does_not_consume_redo() {
-        let mut history = History::default();
-        history.begin(EditKind::Insert('a'), snap("", 0));
-        history.finish(true);
-        let restored = history.undo(snap("a", 1)).unwrap();
-        assert_eq!(restored.text, "");
-        // Backspace at the start of an empty document changes nothing.
-        let stored = history.begin(EditKind::Backspace, snap("", 0));
-        history.finish(false);
-        assert!(stored);
-        assert_eq!(history.redo(snap("", 0)).map(|s| s.text), Some("a".into()));
+        use crate::app::{App, Mode};
+        use crate::live::Msg;
+
+        let (mut app, _) = App::new();
+        app.mode = Mode::Live;
+        let _ = app.load("", at(0));
+        app.saved = app.text();
+        let _ = app.edit_live(Msg::Edit(Action::Edit(Edit::Insert('a'))));
+        assert!(app.dirty);
+        let _ = app.undo();
+        assert_eq!(app.text(), app.saved);
+        assert!(!app.dirty);
+
+        let _ = app.edit_live(Msg::Edit(Action::Edit(Edit::Backspace)));
+        let _ = app.redo();
+        assert_eq!(app.text().as_deref(), Some("a"));
     }
 
     #[test]
     fn an_edit_after_undo_drops_redo() {
         let mut history = History::default();
-        history.begin(EditKind::Insert('a'), snap("", 0));
-        history.finish(true);
-        history.undo(snap("a", 1));
-        history.begin(EditKind::Insert('b'), snap("", 0));
-        history.finish(true);
+        let mut text = String::new();
+        apply(&mut history, EditKind::Insert('a'), &mut text, "a");
+        text = history.undo(snap("a", 1)).unwrap().text;
+        apply(&mut history, EditKind::Insert('b'), &mut text, "b");
         assert!(history.redo(snap("b", 1)).is_none());
     }
 
     #[test]
     fn redo_restores_what_undo_removed() {
         let mut history = History::default();
-        history.begin(EditKind::Other, snap("one", 3));
-        history.finish(true);
+        let mut text = String::from("one");
+        apply(&mut history, EditKind::Other, &mut text, "two");
         let prev = history.undo(snap("two", 3)).unwrap();
         assert_eq!(prev.text, "one");
         let next = history.redo(snap(&prev.text, 3)).unwrap();
