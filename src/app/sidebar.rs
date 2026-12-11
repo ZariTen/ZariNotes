@@ -237,7 +237,14 @@ impl App {
 
     fn note_rows(&self) -> Vec<Element<'_, Message>> {
         let mut rows = Vec::new();
-        self.tree_rows(&self.tree, Path::new(""), 0, &self.filter, false, &mut rows);
+        self.tree_rows(
+            &self.tree,
+            Path::new(""),
+            0,
+            self.filter.trim(),
+            false,
+            &mut rows,
+        );
         if rows.is_empty() {
             rows.push(empty_tree_message(&self.filter, self.look()));
         }
@@ -258,32 +265,29 @@ impl App {
         reveal_all: bool,
         rows: &mut Vec<Element<'a, Message>>,
     ) {
+        let searching = !query.is_empty();
         for (name, sub) in &dir.dirs {
-            if hide_folder(name, sub, query, reveal_all) {
+            let reveal_subtree = reveal_all || Dir::name_hit(name, query);
+            if searching && !reveal_subtree && !sub.contains_match(query) {
                 continue;
             }
             let path = prefix.join(name);
-            let open = self.folder_open(&path, sub, query);
+            let open = if searching {
+                !sub.is_empty()
+            } else {
+                self.expanded.contains(&path)
+            };
             self.push_folder_row(name, sub, &path, depth, open, rows);
             if open {
-                let name_match = Dir::name_hit(name, query);
-                self.tree_rows(sub, &path, depth + 1, query, reveal_all || name_match, rows);
+                self.tree_rows(sub, &path, depth + 1, query, reveal_subtree, rows);
             }
         }
 
         for name in &dir.files {
-            if hide_file(name, query, reveal_all) {
-                continue;
+            if !searching || reveal_all || Dir::file_hit(name, query) {
+                self.push_file_row(name, prefix, depth, rows);
             }
-            self.push_file_row(name, prefix, depth, rows);
         }
-    }
-
-    fn folder_open(&self, path: &Path, folder: &Dir, query: &str) -> bool {
-        if query.trim().is_empty() {
-            return self.expanded.contains(path);
-        }
-        !folder.is_empty()
     }
 
     fn push_folder_row<'a>(
@@ -469,20 +473,6 @@ fn empty_tree_message(filter: &str, look: theme::Tokens) -> Element<'static, Mes
     container(text(message).size(13).color(look.muted))
         .padding([8, 4])
         .into()
-}
-
-fn hide_folder(name: &str, folder: &Dir, query: &str, reveal_all: bool) -> bool {
-    if query.trim().is_empty() || reveal_all {
-        return false;
-    }
-    !Dir::name_hit(name, query) && !folder.contains_match(query)
-}
-
-fn hide_file(name: &str, query: &str, reveal_all: bool) -> bool {
-    if query.trim().is_empty() || reveal_all {
-        return false;
-    }
-    !Dir::file_hit(name, query)
 }
 
 fn row_pad(depth: u16) -> Padding {

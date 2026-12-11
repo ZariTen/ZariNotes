@@ -37,22 +37,22 @@ impl Dir {
     /// Add a file at a workspace-relative path, creating intermediate folders.
     pub fn insert_file(&mut self, rel: &Path) {
         let mut names = normal_names(rel);
-        let Some(file) = names.pop() else {
-            return;
-        };
-        let mut dir = self;
-        for name in names {
-            dir = dir.dirs.entry(name).or_default();
+        if let Some(file) = names.next_back() {
+            self.ensure_dir(names).files.insert(file);
         }
-        dir.files.insert(file);
     }
 
     /// Add an empty folder at a workspace-relative path, creating parents.
     pub fn insert_dir(&mut self, rel: &Path) {
+        self.ensure_dir(normal_names(rel));
+    }
+
+    fn ensure_dir(&mut self, names: impl Iterator<Item = String>) -> &mut Dir {
         let mut dir = self;
-        for name in normal_names(rel) {
+        for name in names {
             dir = dir.dirs.entry(name).or_default();
         }
+        dir
     }
 
     /// Drop one note. Parent folders stay, even if this was their last note.
@@ -70,10 +70,10 @@ impl Dir {
     /// The folder that holds `rel`, and the last name in `rel`.
     fn parent_of(&mut self, rel: &Path) -> Option<(&mut Dir, String)> {
         let mut names = normal_names(rel);
-        let last = names.pop()?;
+        let last = names.next_back()?;
         let mut dir = self;
-        for name in &names {
-            dir = dir.dirs.get_mut(name)?;
+        for name in names {
+            dir = dir.dirs.get_mut(&name)?;
         }
         Some((dir, last))
     }
@@ -86,7 +86,7 @@ impl Dir {
         self.files.len() + self.dirs.values().map(Self::file_count).sum::<usize>()
     }
 
-    /// Every `.md` file, workspace-relative, folders first so the order is stable.
+    /// Every `.md` file, workspace-relative, files before subfolders.
     pub fn files(&self) -> Vec<PathBuf> {
         let mut out = Vec::new();
         self.collect_files(Path::new(""), &mut out);
@@ -141,51 +141,26 @@ impl Dir {
             .filter(|file| Self::file_hit(file, query))
             .count();
         for (name, sub) in &self.dirs {
-            count += notes_shown_in(name, sub, query);
+            count += if Self::name_hit(name, query) {
+                sub.file_count()
+            } else {
+                sub.visible_file_count(query)
+            };
         }
         count
     }
 }
 
-fn normal_names(path: &Path) -> Vec<String> {
-    let mut names = Vec::new();
-    for part in path.components() {
-        if let Component::Normal(name) = part {
-            names.push(name.to_string_lossy().into_owned());
-        }
-    }
-    names
-}
-
-/// Notes a filtered tree shows under this folder.
-///
-/// A folder whose own name matches contributes every note inside it.
-fn notes_shown_in(name: &str, folder: &Dir, query: &str) -> usize {
-    if Dir::name_hit(name, query) {
-        return folder.file_count();
-    }
-    if folder.contains_match(query) {
-        return folder.visible_file_count(query);
-    }
-    0
+fn normal_names(path: &Path) -> impl DoubleEndedIterator<Item = String> {
+    path.components().filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn insert_builds_nested_folders() {
-        let mut root = Dir::default();
-        root.insert_file(Path::new("a.md"));
-        root.insert_file(Path::new("journal/2026/sept.md"));
-        root.insert_file(Path::new("journal/index.md"));
-
-        assert!(root.files.contains("a.md"));
-        let journal = &root.dirs["journal"];
-        assert!(journal.files.contains("index.md"));
-        assert!(root.dirs["journal"].dirs["2026"].files.contains("sept.md"));
-    }
 
     #[test]
     fn insert_dir_keeps_empty_folders() {
@@ -244,12 +219,17 @@ mod tests {
     }
 
     #[test]
-    fn filter_counts_matching_notes_and_folder_names() {
+    fn nested_notes_are_counted_by_file_or_folder_name() {
         let mut root = Dir::default();
         root.insert_file(Path::new("a.md"));
         root.insert_file(Path::new("journal/2026/sept.md"));
         root.insert_file(Path::new("journal/index.md"));
         root.insert_file(Path::new("ideas/draft.md"));
+
+        assert!(root.files.contains("a.md"));
+        let journal = &root.dirs["journal"];
+        assert!(journal.files.contains("index.md"));
+        assert!(journal.dirs["2026"].files.contains("sept.md"));
 
         assert_eq!(root.file_count(), 4);
         assert_eq!(root.visible_file_count(""), 4);
