@@ -58,16 +58,6 @@ fn toggle_task() {
 }
 
 #[test]
-fn shift_down_selects_into_the_next_line() {
-    let (mut live, _) = Live::new("one\ntwo", Position { line: 0, column: 0 });
-    let _ = live.update(Msg::Edit(Action::Select(
-        iced::widget::text_editor::Motion::Down,
-    )));
-    assert_eq!(live.cursor(), Position { line: 1, column: 0 });
-    assert_eq!(live.editor.selection().as_deref(), Some("one\n"));
-}
-
-#[test]
 fn shift_down_can_cross_more_than_one_line() {
     let (mut live, _) = Live::new("a\nb\nc", Position { line: 0, column: 0 });
     let _ = live.update(Msg::Edit(Action::Select(Motion::Down)));
@@ -127,10 +117,13 @@ fn shift_click_selects_from_the_cursor() {
 }
 
 #[test]
-fn moving_collapses_a_cross_line_selection() {
+fn shift_down_selects_across_lines_until_the_cursor_moves() {
     let (mut live, _) = Live::new("one\ntwo", Position { line: 0, column: 0 });
     let _ = live.update(Msg::Edit(Action::Select(Motion::Down)));
+    assert_eq!(live.cursor(), Position { line: 1, column: 0 });
+    assert_eq!(live.editor.selection().as_deref(), Some("one\n"));
     assert!(live.editor.line_count() > 1);
+
     let _ = live.update(Msg::Edit(Action::Move(Motion::DocumentStart)));
     assert_eq!(live.editor.line_count(), 1);
     assert!(live.editor.selection().is_none());

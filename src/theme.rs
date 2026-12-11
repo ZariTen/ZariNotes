@@ -738,9 +738,7 @@ mod tests {
         assert_eq!(Appearance::parse("light"), Some(Appearance::Light));
         assert_eq!(Appearance::parse("dark"), Some(Appearance::Dark));
         assert_eq!(Appearance::parse("tokyo"), None);
-        for appearance in [Appearance::Light, Appearance::Dark] {
-            assert_eq!(Appearance::parse(appearance.as_str()), Some(appearance));
-        }
+
         assert_eq!(Appearance::Light.as_str(), "light");
         assert_eq!(Appearance::Dark.as_str(), "dark");
         assert_eq!(Appearance::Light.title(), "Paper");
