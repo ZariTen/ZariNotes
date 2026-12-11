@@ -186,21 +186,11 @@ pub fn copied_image_file(text: &str) -> Option<PathBuf> {
 }
 
 fn first_local_image(uri_list: &str) -> Option<PathBuf> {
-    for line in uri_list.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let path = file_uri(line)?;
-        if !is_image_ext(&path) {
-            return None;
-        }
-        if path.is_file() {
-            return Some(path);
-        }
-        return None;
-    }
-    None
+    uri_list
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .and_then(copied_image_file)
 }
 
 fn file_uri(text: &str) -> Option<PathBuf> {
@@ -453,8 +443,8 @@ mod tests {
     use iced::widget::markdown;
 
     use super::{
-        ImageBytes, classify, copied_image_file, display_width, image_path, image_width,
-        offered_image_type, paste_snippet, save_image, set_image_width,
+        ImageBytes, classify, copied_image_file, display_width, first_local_image, image_path,
+        image_width, offered_image_type, paste_snippet, save_image, set_image_width,
     };
 
     #[test]
@@ -547,6 +537,11 @@ mod tests {
         let file = dir.join("shot.png");
         std::fs::write(&file, b"png").unwrap();
         let uri = format!("file://{}", file.display());
+        assert_eq!(
+            first_local_image(&format!("# comment\n\n{uri}")),
+            Some(file.clone())
+        );
+        assert_eq!(first_local_image(&format!("not-an-image\n{uri}")), None);
         assert_eq!(copied_image_file(&uri), Some(file.clone()));
         assert_eq!(copied_image_file(&file.display().to_string()), Some(file));
         assert_eq!(copied_image_file("hello"), None);
