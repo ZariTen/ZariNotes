@@ -107,18 +107,12 @@ impl Index {
     /// Other notes are resolved again: a name that was ambiguous may now be
     /// unique, and a link to the deleted note is no longer a backlink.
     pub fn remove(&mut self, rel: &Path, folder: bool) {
-        let doomed: Vec<PathBuf> = if folder {
-            self.notes
-                .iter()
-                .filter(|note| note.starts_with(rel))
-                .cloned()
-                .collect()
+        if folder {
+            self.notes.retain(|note| !note.starts_with(rel));
+            self.outgoing.retain(|note, _| !note.starts_with(rel));
         } else {
-            vec![rel.to_path_buf()]
-        };
-        for note in &doomed {
-            self.outgoing.remove(note);
-            self.notes.retain(|path| path != note);
+            self.notes.retain(|note| note != rel);
+            self.outgoing.remove(rel);
         }
         self.reindex();
     }
@@ -483,11 +477,22 @@ and [md](folder/Note.md) plus [web](https://example.com) and ![](pic.png)
     }
 
     #[test]
-    fn remove_drops_backlinks_from_a_deleted_note() {
-        let mut index = index_of(&["Ideas.md", "Day.md"], &[("Day.md", "[[Ideas]]")]);
-        assert_eq!(index.backlinks(Path::new("Ideas.md")).len(), 1);
+    fn remove_drops_backlinks_from_deleted_notes_and_folders() {
+        let mut index = index_of(
+            &["Ideas.md", "Day.md", "log/a.md", "log/sub/b.md"],
+            &[
+                ("Day.md", "[[Ideas]]"),
+                ("log/a.md", "[[Ideas]]"),
+                ("log/sub/b.md", "[[Ideas]]"),
+            ],
+        );
+        let ideas = Path::new("Ideas.md");
+        assert_eq!(index.backlinks(ideas).len(), 3);
+        index.remove(Path::new("log"), true);
+        assert_eq!(index.backlinks(ideas).len(), 1);
+        assert!(matches!(index.resolve("b"), Resolved::Missing { .. }));
         index.remove(Path::new("Day.md"), false);
-        assert!(index.backlinks(Path::new("Ideas.md")).is_empty());
+        assert!(index.backlinks(ideas).is_empty());
         assert!(matches!(index.resolve("Day"), Resolved::Missing { .. }));
     }
 }
