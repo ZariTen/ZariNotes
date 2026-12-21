@@ -102,7 +102,7 @@ impl Dir {
         }
     }
 
-    /// Case-insensitive substring match. An empty query matches nothing —
+    /// Case-insensitive substring match. An empty query matches nothing;
     /// callers treat "no query" before calling this.
     pub fn name_hit(name: &str, query: &str) -> bool {
         let query = query.trim();

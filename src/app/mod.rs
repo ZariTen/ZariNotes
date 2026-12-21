@@ -77,7 +77,7 @@ struct App {
     /// Sidebar filter. Empty shows the full tree.
     filter: String,
     find: Option<find::Find>,
-    /// Problem worth showing in the footer. Routine success is not stored.
+    /// Problem worth showing above the editor. Routine success is not stored.
     notice: Option<String>,
     appearance: Appearance,
     customization: theme::Customization,
@@ -254,7 +254,7 @@ impl App {
     fn title(&self) -> String {
         match &self.current {
             Some(file) => format!(
-                "{}{} — ZariNotes",
+                "{}{} - ZariNotes",
                 if self.dirty { "• " } else { "" },
                 file.display()
             ),

@@ -2,7 +2,7 @@
 //!
 //! The preview parser does not know wikilinks. A link to `zari-wiki:Note`
 //! round-trips through the viewer and is resolved on click. Code spans and
-//! fenced blocks are left alone — a wikilink in a sample is not a link.
+//! fenced blocks are left alone; a wikilink in a sample is not a link.
 
 use super::wiki::{
     WIKI_SCHEME, Wiki, is_asset_embed, percent_encode, split_alias, split_heading, take_wikilink,

@@ -6,7 +6,7 @@
 //! answers "what links here?".
 //!
 //! The index is rebuilt from disk when the tree is scanned, and patched for the
-//! open note when it is saved. Unsaved text is not in the graph — a backlink
+//! open note when it is saved. Unsaved text is not in the graph: a backlink
 //! panel that changed on every keystroke would thrash, and other notes can only
 //! see what is on disk anyway.
 
@@ -131,7 +131,7 @@ impl Index {
 
     /// Notes that link to `rel`, with the excerpt captured when each was indexed.
     ///
-    /// The open note's own outgoing links are not listed — that would just
+    /// The open note's own outgoing links are not listed; that would just
     /// repeat the page you are reading.
     pub fn backlinks(&self, rel: &Path) -> Vec<Backlink> {
         let Some(froms) = self.incoming.get(rel) else {
@@ -228,7 +228,7 @@ impl Index {
     /// Resolve a wikilink target against the vault.
     ///
     /// `[[Note]]` matches a unique `Note.md` anywhere. `[[folder/Note]]` matches
-    /// that suffix. Several matches stay ambiguous instead of guessing — a
+    /// that suffix. Several matches stay ambiguous instead of guessing: a
     /// wrong note is worse than a notice.
     pub fn resolve(&self, target: &str) -> Resolved {
         let (path, heading) = split_heading(target);

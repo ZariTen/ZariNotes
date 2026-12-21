@@ -97,7 +97,7 @@ impl Live {
                 ..iced::widget::text_editor::default(theme, status)
             });
         // Always the same wrapper. Swapping it on and off when a drag starts
-        // rebuilds the editor widget, which drops focus — the caret and the
+        // rebuilds the editor widget, which drops focus: the caret and the
         // selection highlight are only drawn while it is focused, and keys
         // stop landing.
         mouse_area(editor)

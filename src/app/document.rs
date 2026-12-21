@@ -216,7 +216,7 @@ impl App {
     /// A `[[wikilink]]` rewritten for the live preview.
     ///
     /// A heading fragment is not scrolled to yet, so it is dropped rather than
-    /// flashed in the footer — opening the note clears that footer anyway.
+    /// flashed as a notice; opening the note clears that notice anyway.
     fn open_wiki(&mut self, url: &str) -> Task<Message> {
         let Some(resolved) = self.links.resolve_wiki_url(url) else {
             return Task::none();

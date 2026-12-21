@@ -1,4 +1,4 @@
-//! The window: editor surface and footer.
+//! The window: editor surface, header, and backlinks.
 
 use std::ops::Range;
 
@@ -23,9 +23,16 @@ impl App {
         let mut content = column![];
         if self.doc.is_some() {
             content = content.push(self.editor_header()).push(rule::horizontal(1));
-            if let Some(find_bar) = self.find_bar() {
-                content = content.push(find_bar).push(rule::horizontal(1));
-            }
+        }
+        if let Some(notice) = &self.notice {
+            content = content
+                .push(self.notice_bar(notice))
+                .push(rule::horizontal(1));
+        }
+        if self.doc.is_some()
+            && let Some(find_bar) = self.find_bar()
+        {
+            content = content.push(find_bar).push(rule::horizontal(1));
         }
         let content = content.push(self.editor_pane());
         let page = container(content)
@@ -38,7 +45,6 @@ impl App {
         if self.current.is_some() {
             main = main.push(self.backlinks_strip());
         }
-        let main = main.push(self.footer());
 
         let body = row![
             container(self.sidebar())
@@ -62,6 +68,8 @@ impl App {
         )
     }
 
+    /// Title, unsaved dot, word count, cursor, and editing mode. One bar above
+    /// the editor so the note can use the full window height.
     fn editor_header(&self) -> Element<'_, Message> {
         let look = self.look();
         let title = self
@@ -70,12 +78,26 @@ impl App {
             .and_then(|path| path.file_stem())
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let mut title_row = row![
+            text(title)
+                .size(13.0)
+                .font(MEDIUM)
+                .color(look.ink)
+                .wrapping(text::Wrapping::None)
+        ]
+        .spacing(6)
+        .align_y(iced::Center);
+        if self.dirty {
+            title_row = title_row.push(self.unsaved_dot());
+        }
+        let title = container(title_row).width(Fill).clip(true);
         let header = row![
             crate::icons::file(true),
-            line(title, 13.0, MEDIUM, look.ink),
+            title,
+            row(self.header_stats()).spacing(16),
             self.mode_switch(),
         ]
-        .spacing(10)
+        .spacing(12)
         .align_y(iced::Center);
         container(header).padding([14, 20]).width(Fill).into()
     }
@@ -96,33 +118,13 @@ impl App {
         }
     }
 
-    /// Save state, word count, and cursor. Editing mode lives in the header.
-    fn footer(&self) -> Element<'_, Message> {
-        row![
-            container(self.footer_status()).width(Fill).clip(true),
-            row(self.footer_stats()).spacing(16)
-        ]
-        .spacing(16)
-        .padding([3, 8])
-        .align_y(iced::Center)
-        .into()
-    }
-
-    fn footer_status(&self) -> Element<'_, Message> {
+    /// A problem worth showing, in place of the footer it used to live in.
+    fn notice_bar(&self, notice: &str) -> Element<'_, Message> {
         let look = self.look();
-        if let Some(err) = &self.notice {
-            return line(err.clone(), 12.0, crate::UI_FONT, look.danger);
-        }
-        if let Some(rel) = &self.current {
-            return row![
-                self.save_state(),
-                line(rel.display().to_string(), 12.0, crate::UI_FONT, look.ink),
-            ]
-            .spacing(8)
-            .align_y(iced::Center)
-            .into();
-        }
-        space().into()
+        container(line(notice.to_owned(), 12.0, crate::UI_FONT, look.danger))
+            .padding([8, 20])
+            .width(Fill)
+            .into()
     }
 
     /// Notes that link here. The header stays, so the list can be folded away
@@ -171,23 +173,21 @@ impl App {
         .into()
     }
 
-    fn save_state(&self) -> Element<'_, Message> {
-        let muted = self.look().muted;
-        if !self.dirty {
-            return text("Saved").size(12).color(muted).into();
-        }
+    /// A dot after the file name while there are unsaved changes; click to save.
+    fn unsaved_dot(&self) -> Element<'_, Message> {
+        let warning = self.look().warning;
         with_tip(
-            button(text("Unsaved").size(12))
-                .padding([2, 8])
+            button(text("●").size(8).color(warning))
+                .padding([2, 4])
                 .style(unsaved_style)
                 .on_press(Message::Save),
-            "Save (Ctrl+S)",
+            "Unsaved. Click to save (Ctrl+S)",
             tooltip::Position::Top,
             350,
         )
     }
 
-    fn footer_stats(&self) -> Vec<Element<'_, Message>> {
+    fn header_stats(&self) -> Vec<Element<'_, Message>> {
         let muted = self.look().muted;
         let mut stats = Vec::new();
         if self.doc.is_some() {

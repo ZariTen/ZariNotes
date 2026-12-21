@@ -118,7 +118,7 @@ pub struct Live {
     segments: Vec<Segment>,
     active: usize,
     /// Document lines currently loaded in `editor`. One segment, unless a
-    /// selection spans several — those lines are raw source so they can be
+    /// selection spans several; those lines are raw source so they can be
     /// selected and copied.
     editor_lines: Range<usize>,
     editor: iced::widget::text_editor::Content,
