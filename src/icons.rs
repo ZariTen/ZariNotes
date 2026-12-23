@@ -20,6 +20,13 @@ const REFRESH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24
 /// Corner pull. Sits on the bottom-right edge of a picture.
 const RESIZE_CORNER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 20h6v-6"/><path d="m20 20-6-6"/></svg>"#;
 
+const PEN_LINE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>"#;
+
+const LINK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>"#;
+
+/// Monochrome version of `assets/icon.svg`, tinted to the active theme.
+const BRAND_MARK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><g transform="translate(0, 4)"><line x1="70" y1="404" x2="430" y2="404" stroke="white" stroke-width="18" stroke-linecap="round"/><path d="M 100 88 H 332 L 400 156 V 400 H 100 Z" fill="none" stroke="white" stroke-width="18" stroke-linejoin="round"/><polygon points="332,88 332,156 400,156" fill="white" stroke="white" stroke-width="14" stroke-linejoin="round"/><circle cx="250" cy="266" r="88" fill="none" stroke="white" stroke-width="18"/><path d="M 214 226 H 286 L 214 306 H 286" fill="none" stroke="white" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/></g></svg>"#;
+
 static FOLDER_H: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(FOLDER.as_bytes()));
 static FOLDER_OPEN_H: LazyLock<svg::Handle> =
@@ -34,6 +41,11 @@ static REFRESH_H: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(REFRESH.as_bytes()));
 static RESIZE_CORNER_H: LazyLock<svg::Handle> =
     LazyLock::new(|| svg::Handle::from_memory(RESIZE_CORNER.as_bytes()));
+static PEN_LINE_H: LazyLock<svg::Handle> =
+    LazyLock::new(|| svg::Handle::from_memory(PEN_LINE.as_bytes()));
+static LINK_H: LazyLock<svg::Handle> = LazyLock::new(|| svg::Handle::from_memory(LINK.as_bytes()));
+static BRAND_MARK_H: LazyLock<svg::Handle> =
+    LazyLock::new(|| svg::Handle::from_memory(BRAND_MARK.as_bytes()));
 
 fn icon<'a>(handle: &svg::Handle, size: f32, color: impl Fn(&Theme) -> Color + 'a) -> Svg<'a> {
     Svg::new(handle.clone())
@@ -106,6 +118,28 @@ fn file_color(selected: bool, theme: &Theme) -> Color {
 /// Header action: pick a different workspace folder.
 pub fn open_folder<'a>() -> Svg<'a> {
     icon(&FOLDER_OPEN_H, 16.0, ink(0.9))
+}
+
+/// Primary button icon: open a workspace folder on an accent fill.
+pub fn open_folder_on_accent<'a>() -> Svg<'a> {
+    icon(&FOLDER_OPEN_H, 16.0, |theme| {
+        crate::theme::tokens_of(theme).accent_text
+    })
+}
+
+/// Welcome guide icon: Live and Source Markdown editing.
+pub fn pen_line<'a>() -> Svg<'a> {
+    icon(&PEN_LINE_H, 16.0, accent)
+}
+
+/// Welcome guide icon: wikilinks and backlinks.
+pub fn link<'a>() -> Svg<'a> {
+    icon(&LINK_H, 16.0, accent)
+}
+
+/// Theme-tinted ZariNotes emblem for the welcome screen.
+pub fn brand_mark<'a>() -> Svg<'a> {
+    icon(&BRAND_MARK_H, 38.0, accent)
 }
 
 /// Header action: rescan the workspace.

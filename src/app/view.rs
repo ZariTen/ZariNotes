@@ -4,9 +4,7 @@ use std::ops::Range;
 
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::text_editor::{Binding, Content, KeyPress};
-use iced::widget::{
-    button, column, container, row, rule, scrollable, space, text, text_editor, tooltip,
-};
+use iced::widget::{button, column, container, row, rule, scrollable, text, text_editor, tooltip};
 use iced::{Element, Fill, Font};
 
 use super::style::{
@@ -20,6 +18,24 @@ use crate::theme;
 
 impl App {
     pub(super) fn view(&self) -> Element<'_, Message> {
+        let body = if self.workspace.is_some() {
+            self.workspace_view()
+        } else {
+            self.welcome_screen()
+        };
+
+        self.layer_settings(
+            self.layer_popup(
+                container(body)
+                    .padding(12)
+                    .style(canvas)
+                    .width(Fill)
+                    .height(Fill),
+            ),
+        )
+    }
+
+    fn workspace_view(&self) -> Element<'_, Message> {
         let mut content = column![];
         if self.doc.is_some() {
             content = content.push(self.editor_header()).push(rule::horizontal(1));
@@ -46,7 +62,7 @@ impl App {
             main = main.push(self.backlinks_strip());
         }
 
-        let body = row![
+        row![
             container(self.sidebar())
                 .style(panel)
                 .clip(true)
@@ -55,17 +71,8 @@ impl App {
             main
         ]
         .spacing(12)
-        .height(Fill);
-
-        self.layer_settings(
-            self.layer_popup(
-                container(body)
-                    .padding(12)
-                    .style(canvas)
-                    .width(Fill)
-                    .height(Fill),
-            ),
-        )
+        .height(Fill)
+        .into()
     }
 
     /// Title, unsaved dot, word count, cursor, and editing mode. One bar above
@@ -119,7 +126,7 @@ impl App {
     }
 
     /// A problem worth showing, in place of the footer it used to live in.
-    fn notice_bar(&self, notice: &str) -> Element<'_, Message> {
+    pub(super) fn notice_bar(&self, notice: &str) -> Element<'_, Message> {
         let look = self.look();
         container(line(notice.to_owned(), 12.0, crate::UI_FONT, look.danger))
             .padding([8, 20])
@@ -206,16 +213,19 @@ impl App {
     }
 
     fn empty_editor(&self) -> Element<'_, Message> {
-        let action: Element<'_, Message> = if self.workspace.is_some() {
-            button(text("New note").size(13).font(super::LABEL))
-                .padding([11, 20])
-                .style(super::style::rounded_primary)
-                .on_press(Message::NewNote)
-                .into()
-        } else {
-            space().into()
-        };
-        container(action).center(Fill).into()
+        let new_note = button(
+            row![
+                crate::icons::plus(),
+                text("New note").size(13).font(super::LABEL),
+            ]
+            .spacing(8)
+            .align_y(iced::Center),
+        )
+        .padding([11, 20])
+        .style(super::style::rounded_primary)
+        .on_press(Message::NewNote);
+
+        container(new_note).center(Fill).into()
     }
 
     fn mode_switch(&self) -> Element<'_, Message> {

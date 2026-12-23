@@ -2,12 +2,13 @@
 
 use iced::widget::{
     button, column, container, mouse_area, pick_list, row, rule, scrollable, space, stack, text,
-    text_input,
+    text_input, tooltip,
 };
 use iced::{Border, Color, Element, Fill, Task};
 
 use super::style::{
-    field_style, icon_button, menu_card, picker_menu, picker_style, rounded_subtle, segment, switch,
+    field_style, icon_button, menu_card, picker_menu, picker_style, rounded_subtle, segment_at,
+    switch,
 };
 use super::{App, LABEL, Message};
 use crate::config::Fonts;
@@ -244,24 +245,33 @@ impl App {
         .into()
     }
 
+    pub(super) fn appearance_switch(
+        &self,
+        tip_position: tooltip::Position,
+    ) -> Element<'_, Message> {
+        switch([
+            segment_at(
+                "Light",
+                self.appearance == Appearance::Light,
+                "Light theme",
+                tip_position,
+                Message::SetAppearance(Appearance::Light),
+            ),
+            segment_at(
+                "Dark",
+                self.appearance == Appearance::Dark,
+                "Dark theme",
+                tip_position,
+                Message::SetAppearance(Appearance::Dark),
+            ),
+        ])
+    }
+
     fn settings_panel(&self) -> Element<'_, Message> {
         let look = self.look();
         let theme_section = row![
             text("Theme").size(16).font(LABEL).width(Fill),
-            switch([
-                segment(
-                    "Light",
-                    self.appearance == Appearance::Light,
-                    "Light theme",
-                    Message::SetAppearance(Appearance::Light)
-                ),
-                segment(
-                    "Dark",
-                    self.appearance == Appearance::Dark,
-                    "Dark theme",
-                    Message::SetAppearance(Appearance::Dark)
-                ),
-            ]),
+            self.appearance_switch(tooltip::Position::Top),
         ]
         .spacing(12)
         .align_y(iced::Center);

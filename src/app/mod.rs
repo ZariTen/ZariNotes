@@ -9,6 +9,7 @@ mod settings;
 mod sidebar;
 mod style;
 mod view;
+mod welcome;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -55,6 +56,8 @@ fn window_settings() -> iced::window::Settings {
 
 struct App {
     workspace: Option<PathBuf>,
+    /// Previous workspace from config when it could not be reopened on launch.
+    missing_workspace: Option<PathBuf>,
     /// Folder/file tree of the workspace.
     tree: Dir,
     /// Wikilinks and Markdown note links in the workspace, and their reverse map.
@@ -205,8 +208,16 @@ impl App {
     fn new() -> (Self, Task<Message>) {
         let appearance = load_appearance();
         let customization = crate::config::load_customization();
+        let startup = StartupWorkspace::from_saved(load_last_workspace());
+        let (missing_workspace, task) = match startup {
+            StartupWorkspace::Open(dir) => (None, Task::done(Message::WorkspacePicked(Some(dir)))),
+            StartupWorkspace::Missing(dir) => (Some(dir), Task::none()),
+            StartupWorkspace::None => (None, Task::none()),
+        };
+
         let app = Self {
             workspace: None,
+            missing_workspace,
             tree: Dir::default(),
             links: Index::default(),
             expanded: HashSet::new(),
@@ -227,12 +238,6 @@ impl App {
                 crate::config::load_fonts(),
             ),
             backlinks_open: load_backlinks_open(),
-        };
-
-        // Reopen the last workspace, if it still exists.
-        let task = match load_last_workspace() {
-            Some(dir) if dir.is_dir() => Task::done(Message::WorkspacePicked(Some(dir))),
-            _ => Task::none(),
         };
         (app, task)
     }
@@ -356,6 +361,11 @@ impl App {
 
     fn open_workspace(&mut self, dir: PathBuf) -> Task<Message> {
         self.save_if_dirty();
+        save_last_workspace(&dir);
+        self.activate_workspace(dir)
+    }
+
+    pub(super) fn activate_workspace(&mut self, dir: PathBuf) -> Task<Message> {
         self.close_note();
         self.tree = Dir::default();
         self.links = Index::default();
@@ -363,7 +373,7 @@ impl App {
         self.filter.clear();
         self.create = None;
         self.notice = None;
-        save_last_workspace(&dir);
+        self.missing_workspace = None;
         self.workspace = Some(dir);
         self.scan()
     }
@@ -471,6 +481,24 @@ impl App {
             parts.push(event::listen_with(dismiss_on_escape));
         }
         Subscription::batch(parts)
+    }
+}
+
+/// Result of checking the last saved workspace on launch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum StartupWorkspace {
+    Open(PathBuf),
+    Missing(PathBuf),
+    None,
+}
+
+impl StartupWorkspace {
+    pub(super) fn from_saved(saved: Option<PathBuf>) -> Self {
+        match saved {
+            Some(dir) if dir.is_dir() => Self::Open(dir),
+            Some(dir) if !dir.as_os_str().is_empty() => Self::Missing(dir),
+            _ => Self::None,
+        }
     }
 }
 

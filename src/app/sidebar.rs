@@ -22,15 +22,14 @@ use crate::tree::Dir;
 
 impl App {
     pub(super) fn sidebar(&self) -> Element<'_, Message> {
-        let body = if self.workspace.is_some() {
-            self.open_sidebar()
-        } else {
-            self.closed_sidebar()
-        };
-        container(body).padding(20).width(Fill).height(Fill).into()
+        container(self.open_sidebar())
+            .padding(20)
+            .width(Fill)
+            .height(Fill)
+            .into()
     }
 
-    fn settings_button(&self) -> Element<'_, Message> {
+    pub(super) fn settings_button(&self) -> Element<'_, Message> {
         icon_button(
             icons::settings(),
             "Settings",
@@ -71,20 +70,6 @@ impl App {
             clicked: None,
             at,
         })
-    }
-
-    fn closed_sidebar(&self) -> Element<'_, Message> {
-        row![
-            button(text("Open folder").size(14))
-                .width(Fill)
-                .padding([10, 12])
-                .style(rounded_primary)
-                .on_press(Message::PickWorkspace),
-            self.settings_button(),
-        ]
-        .spacing(6)
-        .align_y(iced::Center)
-        .into()
     }
 
     fn workspace_header(&self) -> Element<'_, Message> {
@@ -445,7 +430,7 @@ fn name_placeholder(kind: CreateKind) -> &'static str {
     }
 }
 
-fn folder_name(path: &Path) -> String {
+pub(super) fn folder_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())

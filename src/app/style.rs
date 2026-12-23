@@ -76,6 +76,16 @@ pub(super) fn segment<'a>(
     tip: &'a str,
     message: Message,
 ) -> Element<'a, Message> {
+    segment_at(label, active, tip, tooltip::Position::Top, message)
+}
+
+pub(super) fn segment_at<'a>(
+    label: &'a str,
+    active: bool,
+    tip: &'a str,
+    position: tooltip::Position,
+    message: Message,
+) -> Element<'a, Message> {
     with_tip(
         button(
             text(label)
@@ -86,7 +96,7 @@ pub(super) fn segment<'a>(
         .style(segment_style(active))
         .on_press(message),
         tip,
-        tooltip::Position::Top,
+        position,
         400,
     )
 }
@@ -264,6 +274,34 @@ pub(super) fn writing_surface(theme: &Theme) -> container::Style {
         text_color: Some(look.ink),
         border: Border {
             radius: 12.0.into(),
+            ..hairline(look.border)
+        },
+        ..container::Style::default()
+    }
+}
+
+/// Quiet flat card for welcome guidance and callouts.
+pub(super) fn guide_card(theme: &Theme) -> container::Style {
+    let look = theme::tokens_of(theme);
+    container::Style {
+        background: Some(look.raised.into()),
+        text_color: Some(look.ink),
+        border: Border {
+            radius: 10.0.into(),
+            ..hairline(look.border)
+        },
+        ..container::Style::default()
+    }
+}
+
+/// Keycap chip for keyboard shortcut hints.
+pub(super) fn keycap(theme: &Theme) -> container::Style {
+    let look = theme::tokens_of(theme);
+    container::Style {
+        background: Some(look.track.into()),
+        text_color: Some(look.ink),
+        border: Border {
+            radius: 6.0.into(),
             ..hairline(look.border)
         },
         ..container::Style::default()
