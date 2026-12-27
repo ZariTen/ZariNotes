@@ -1,9 +1,63 @@
-<svg viewBox="0 0 500 500" width="150" height="150" xmlns="http://www.w3.org/2000/svg">
-  <g transform="translate(0, 40)">
-    <line x1="70" y1="404" x2="430" y2="404" stroke="#000000" stroke-width="8" stroke-linecap="round" />
-    <path d="M 100 88 H 332 L 400 156 V 400 H 100 Z" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" />
-    <polygon points="332,88 332,156 400,156" fill="#000000" stroke="#000000" stroke-width="8" stroke-linejoin="round" />
-    <circle cx="250" cy="266" r="90" fill="#000000" />
-    <path d="M 205 216 L 295 216 L 205 316 L 295 316" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="miter" stroke-linecap="square" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="coverGrad" x1="72" y1="64" x2="364" y2="462" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#31776C"/>
+      <stop offset="55%" stop-color="#22574F"/>
+      <stop offset="100%" stop-color="#143732"/>
+    </linearGradient>
+    <linearGradient id="paperGrad" x1="142" y1="58" x2="438" y2="454" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFEFA"/>
+      <stop offset="65%" stop-color="#FAF7EF"/>
+      <stop offset="100%" stop-color="#EFE9DB"/>
+    </linearGradient>
+    <linearGradient id="foldGrad" x1="342" y1="60" x2="446" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5EDE8"/>
+      <stop offset="100%" stop-color="#C0D2C8"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="176" y1="44" x2="218" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2CA7A"/>
+      <stop offset="55%" stop-color="#DCA54F"/>
+      <stop offset="100%" stop-color="#BE8433"/>
+    </linearGradient>
+    <linearGradient id="zBarGrad" x1="198" y1="198" x2="378" y2="382" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#225A52"/>
+      <stop offset="100%" stop-color="#17413B"/>
+    </linearGradient>
+    <linearGradient id="zDiagGrad" x1="376" y1="198" x2="200" y2="382" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#358579"/>
+      <stop offset="55%" stop-color="#26675E"/>
+      <stop offset="100%" stop-color="#1C4F48"/>
+    </linearGradient>
+    <clipPath id="backClip">
+      <rect x="82" y="72" width="286" height="384" rx="38" transform="rotate(-7.5 232 268)"/>
+    </clipPath>
+  </defs>
+
+  <g transform="rotate(-7.5 232 268)">
+    <rect x="82" y="72" width="286" height="384" rx="38" fill="url(#coverGrad)"/>
+    <rect x="84" y="74" width="282" height="380" rx="36" fill="none" stroke="#5CB0A2" stroke-opacity="0.34" stroke-width="3"/>
+    <line x1="124" y1="92" x2="124" y2="436" stroke="#0C221F" stroke-opacity="0.38" stroke-width="4" stroke-linecap="round"/>
+    <line x1="129" y1="92" x2="129" y2="436" stroke="#70C0B2" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
   </g>
+
+  <g clip-path="url(#backClip)">
+    <path d="M 162 66 H 338 L 440 168 V 426 A 36 36 0 0 1 404 462 H 162 A 36 36 0 0 1 126 426 V 102 A 36 36 0 0 1 162 66 Z" fill="#081A17" fill-opacity="0.34"/>
+  </g>
+
+  <path d="M 170 66 H 342 L 446 170 V 420 A 36 36 0 0 1 410 456 H 170 A 36 36 0 0 1 134 420 V 102 A 36 36 0 0 1 170 66 Z" fill="#D5CFC0"/>
+  <path d="M 170 60 H 342 L 446 164 V 414 A 36 36 0 0 1 410 450 H 170 A 36 36 0 0 1 134 414 V 96 A 36 36 0 0 1 170 60 Z" fill="url(#paperGrad)" stroke="#CBC4B4" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <path d="M 176 60 H 218 V 131 L 197 114 L 176 131 Z" fill="#173832" fill-opacity="0.14" transform="translate(2, 4)"/>
+  <path d="M 176 52 A 7 7 0 0 1 183 45 H 211 A 7 7 0 0 1 218 52 V 128 L 197 111 L 176 128 Z" fill="url(#goldGrad)"/>
+  <path d="M 176 60 H 218" stroke="#9A6820" stroke-opacity="0.28" stroke-width="2"/>
+  <path d="M 179 52 H 215" stroke="#FCE3AC" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+
+  <path d="M 342 60 V 136 A 28 28 0 0 0 370 164 H 446 Z" fill="url(#foldGrad)" stroke="#B4C6BC" stroke-width="2" stroke-linejoin="round"/>
+
+  <path d="M 208 198 H 368 Q 378 198 378 208 V 236 H 208 Q 198 236 198 226 V 208 Q 198 198 208 198 Z" fill="url(#zBarGrad)"/>
+  <path d="M 198 344 H 368 Q 378 344 378 354 V 372 Q 378 382 368 382 H 208 Q 198 382 198 372 Z" fill="url(#zBarGrad)"/>
+  <path d="M 360 198 L 317.8 236 H 296 L 338.2 198 Z" fill="#0A1F1C" fill-opacity="0.30"/>
+  <path d="M 258.2 344 H 280 L 237.8 382 H 216 Z" fill="#0A1F1C" fill-opacity="0.30"/>
+  <path d="M 360 198 H 368 Q 378 198 378 208 V 236 L 216 382 H 208 Q 198 382 198 372 V 344 Z" fill="url(#zDiagGrad)"/>
+  <path d="M 360 198 H 366 L 204 344 H 198 Z" fill="#88D2C5" fill-opacity="0.36"/>
 </svg>
