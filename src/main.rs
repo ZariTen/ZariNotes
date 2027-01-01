@@ -12,6 +12,8 @@ mod history;
 mod icons;
 mod images;
 mod links;
+mod live;
+mod markdown;
 mod system_font;
 mod theme;
 mod tree;
