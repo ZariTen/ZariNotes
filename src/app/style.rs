@@ -2,8 +2,8 @@
 
 use gpui::{
     AnyElement, AnyView, App, Bounds, BoxShadow, Context, CursorStyle, Div, ElementId, FontWeight,
-    IntoElement, MouseButton, MouseDownEvent, ScrollHandle, SharedString, Window, canvas,
-    div, fill, point, prelude::*, px, size,
+    IntoElement, MouseButton, MouseDownEvent, ScrollHandle, SharedString, Window, canvas, div,
+    fill, point, prelude::*, px, size,
 };
 
 use crate::theme::{self, AppTheme, Color, Tokens, hsla, with_alpha};
@@ -235,7 +235,7 @@ pub(super) fn danger_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let bg = look.danger;
-    let fg = theme::black_or_white(bg);
+    let fg = destructive_text_color(look);
     div()
         .id(id)
         .flex()

@@ -123,10 +123,12 @@ impl LiveState {
         }
     }
 
+    #[cfg(test)]
     pub fn has_selection(&self) -> bool {
         self.editor.has_selection()
     }
 
+    #[cfg(test)]
     pub fn selected_text(&self) -> Option<String> {
         self.editor.selected_text()
     }
@@ -365,10 +367,7 @@ impl LiveState {
 
     pub fn select_all(&mut self) {
         let last = self.lines.len() - 1;
-        self.show_selection(
-            Position::ZERO,
-            Position::new(last, self.lines[last].len()),
-        );
+        self.show_selection(Position::ZERO, Position::new(last, self.lines[last].len()));
     }
 
     pub fn extend_by(&mut self, motion: Motion) {

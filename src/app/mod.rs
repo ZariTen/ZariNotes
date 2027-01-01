@@ -33,7 +33,16 @@ use crate::tree::Dir;
 
 actions!(
     zarinotes,
-    [Save, ToggleMode, Undo, Redo, OpenFind, Paste, CloseOverlay, Quit]
+    [
+        Save,
+        ToggleMode,
+        Undo,
+        Redo,
+        OpenFind,
+        Paste,
+        CloseOverlay,
+        Quit
+    ]
 );
 
 pub(super) const SIDEBAR_WIDTH: f32 = 272.0;
@@ -176,7 +185,7 @@ impl StartupWorkspace {
     }
 }
 
-pub(crate) struct ZariNotes {
+struct ZariNotes {
     pub(super) focus_handle: FocusHandle,
     pub(super) workspace: Option<PathBuf>,
     /// Previous workspace from config when it could not be reopened on launch.
@@ -250,29 +259,34 @@ impl ZariNotes {
         });
 
         let create_input = cx.new(|cx| TextInput::new("Note name", cx));
-        let create_sub = cx.subscribe(&create_input, |this, _, event: &TextInputEvent, cx| {
-            match event {
-                TextInputEvent::Changed(name) => {
-                    if let Some(prompt) = &mut this.create {
-                        prompt.name = name.clone();
-                        cx.notify();
+        let create_sub =
+            cx.subscribe(
+                &create_input,
+                |this, _, event: &TextInputEvent, cx| match event {
+                    TextInputEvent::Changed(name) => {
+                        if let Some(prompt) = &mut this.create {
+                            prompt.name = name.clone();
+                            cx.notify();
+                        }
                     }
-                }
-                TextInputEvent::Submit { .. } => {
-                    this.submit_create(cx);
-                }
-            }
-        });
+                    TextInputEvent::Submit { .. } => {
+                        this.submit_create(cx);
+                    }
+                },
+            );
 
         let find_input = cx.new(|cx| {
             TextInput::new("Find in note…", cx)
                 .with_text_size(14.0)
                 .with_padding(6.0, 10.0)
         });
-        let find_sub = cx.subscribe(&find_input, |this, _, event: &TextInputEvent, cx| match event {
-            TextInputEvent::Changed(query) => this.change_find(query.clone(), cx),
-            TextInputEvent::Submit { shift } => this.step_find(*shift, cx),
-        });
+        let find_sub = cx.subscribe(
+            &find_input,
+            |this, _, event: &TextInputEvent, cx| match event {
+                TextInputEvent::Changed(query) => this.change_find(query.clone(), cx),
+                TextInputEvent::Submit { shift } => this.step_find(*shift, cx),
+            },
+        );
 
         let startup = StartupWorkspace::from_saved(load_last_workspace());
         let (missing_workspace, open_on_start) = match startup {
@@ -366,7 +380,8 @@ impl ZariNotes {
         };
         match target {
             PendingFocus::CreateName => {
-                self.create_input.update(cx, |input, cx| input.focus(window, cx));
+                self.create_input
+                    .update(cx, |input, cx| input.focus(window, cx));
             }
             PendingFocus::FindInput => {
                 self.find_input.update(cx, |input, cx| {
@@ -375,7 +390,8 @@ impl ZariNotes {
                 });
             }
             PendingFocus::FindInputKeepSelection => {
-                self.find_input.update(cx, |input, cx| input.focus(window, cx));
+                self.find_input
+                    .update(cx, |input, cx| input.focus(window, cx));
             }
             PendingFocus::Editor => match &self.doc {
                 Some(Doc::Live(live)) => live.update(cx, |v, cx| v.focus(window, cx)),
@@ -424,7 +440,8 @@ impl ZariNotes {
         self.links = Index::default();
         self.expanded.clear();
         self.filter.clear();
-        self.search_input.update(cx, |input, cx| input.set_value("", cx));
+        self.search_input
+            .update(cx, |input, cx| input.set_value("", cx));
         self.create = None;
         self.notice = None;
         self.missing_workspace = None;
@@ -468,7 +485,12 @@ impl ZariNotes {
         self.pick_create(CreateKind::Note, cx);
     }
 
-    pub(super) fn on_action_save(&mut self, _: &Save, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_action_save(
+        &mut self,
+        _: &Save,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.save(cx);
     }
 
@@ -481,16 +503,22 @@ impl ZariNotes {
         self.toggle_mode(cx);
     }
 
+    fn input_blocks_note_history(&self, window: &Window, cx: &App) -> bool {
+        self.settings.open
+            || self.create.is_some()
+            || self.search_input.read(cx).is_focused(window)
+            || (self.find.is_some() && self.find_input.read(cx).is_focused(window))
+    }
+
     pub(super) fn on_action_undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
-        // Undo pressed while typing in Find must not modify the note.
-        if self.find.is_some() && self.find_input.read(cx).is_focused(window) {
+        if self.input_blocks_note_history(window, cx) {
             return;
         }
         self.undo(cx);
     }
 
     pub(super) fn on_action_redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
-        if self.find.is_some() && self.find_input.read(cx).is_focused(window) {
+        if self.input_blocks_note_history(window, cx) {
             return;
         }
         self.redo(cx);
@@ -532,7 +560,8 @@ impl ZariNotes {
 
     pub(super) fn clear_filter(&mut self, cx: &mut Context<Self>) {
         self.filter.clear();
-        self.search_input.update(cx, |input, cx| input.set_value("", cx));
+        self.search_input
+            .update(cx, |input, cx| input.set_value("", cx));
         cx.notify();
     }
 }

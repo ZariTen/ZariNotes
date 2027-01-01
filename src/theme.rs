@@ -76,6 +76,7 @@ impl Appearance {
         }
     }
 
+    #[cfg(test)]
     pub fn title(self) -> &'static str {
         match self {
             Self::Light => "Paper",

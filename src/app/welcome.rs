@@ -4,9 +4,9 @@ use std::path::Path;
 
 use gpui::{AnyElement, Context, FontWeight, IntoElement, div, prelude::*, px};
 
+use super::ZariNotes;
 use super::sidebar::folder_name;
 use super::style::{divider, guide_card, keycap, primary_button, segment, switch, writing_surface};
-use super::ZariNotes;
 use crate::icons;
 use crate::theme::{AppTheme, Appearance, Tokens};
 
@@ -208,7 +208,12 @@ impl ZariNotes {
                         .font_family(theme.mono_font.clone())
                         .child(keys),
                 )
-                .child(div().text_size(px(12.0)).text_color(look.muted).child(label))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(look.muted)
+                        .child(label),
+                )
         });
 
         div()

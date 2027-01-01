@@ -357,12 +357,7 @@ impl ZariNotes {
         )
     }
 
-    fn backlinks_header(
-        &self,
-        count: usize,
-        look: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn backlinks_header(&self, count: usize, look: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let entity = cx.entity();
         let raised = look.raised;
         div()
@@ -432,12 +427,7 @@ impl ZariNotes {
                 cx.stop_propagation();
                 entity.update(cx, |app, cx| app.open_file(target.clone(), cx));
             })
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .text_color(look.ink)
-                    .child(title),
-            );
+            .child(div().text_size(px(13.0)).text_color(look.ink).child(title));
 
         if !link.excerpt.is_empty() {
             col = col.child(

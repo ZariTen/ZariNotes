@@ -5,10 +5,8 @@ use gpui::{
     div, prelude::*, px,
 };
 
-use super::style::{
-    divider, icon_button, menu_card, subtle_button, vertical_scrollbar,
-};
 use super::ZariNotes;
+use super::style::{divider, icon_button, menu_card, subtle_button, vertical_scrollbar};
 use crate::config::Fonts;
 use crate::editor::{TextInput, TextInputEvent};
 use crate::icons;
@@ -382,18 +380,13 @@ impl ZariNotes {
             .child(self.font_control(FontTarget::Interface, theme, cx))
             .child(self.font_control(FontTarget::Note, theme, cx));
 
-        let mut colors_section = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .text_size(px(16.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(look.ink)
-                    .child("Colors"),
-            );
+        let mut colors_section = div().w_full().flex().flex_col().gap(px(12.0)).child(
+            div()
+                .text_size(px(16.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(look.ink)
+                .child("Colors"),
+        );
 
         for slot in ColorSlot::ALL {
             colors_section = colors_section.child(self.color_control(slot, look, cx));
@@ -419,19 +412,17 @@ impl ZariNotes {
         }
 
         let entity_reset = cx.entity();
-        colors_section = colors_section.child(
-            div().flex().flex_row().child(subtle_button(
-                "settings-reset-colors",
-                div().text_size(px(13.0)).child("Reset colors"),
-                8.0,
-                12.0,
-                look,
-                true,
-                move |_, cx| {
-                    entity_reset.update(cx, |app, cx| app.reset_colors(cx));
-                },
-            )),
-        );
+        colors_section = colors_section.child(div().flex().flex_row().child(subtle_button(
+            "settings-reset-colors",
+            div().text_size(px(13.0)).child("Reset colors"),
+            8.0,
+            12.0,
+            look,
+            true,
+            move |_, cx| {
+                entity_reset.update(cx, |app, cx| app.reset_colors(cx));
+            },
+        )));
 
         let mut body = div()
             .w_full()
@@ -560,30 +551,30 @@ impl ZariNotes {
             })
             .collect();
 
-        let dropdown = div()
-            .w_full()
-            .flex()
-            .justify_end()
-            .child(
-                menu_card(look)
-                    .relative()
-                    .w(px(220.0))
-                    .max_h(px(220.0))
-                    .p(px(4.0))
-                    .child(
-                        div()
-                            .id("settings-font-menu-scroll")
-                            .w_full()
-                            .max_h(px(210.0))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.settings.font_menu_scroll)
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .children(menu_items),
-                    )
-                    .child(vertical_scrollbar(&self.settings.font_menu_scroll, look, 5.0)),
-            );
+        let dropdown = div().w_full().flex().justify_end().child(
+            menu_card(look)
+                .relative()
+                .w(px(220.0))
+                .max_h(px(220.0))
+                .p(px(4.0))
+                .child(
+                    div()
+                        .id("settings-font-menu-scroll")
+                        .w_full()
+                        .max_h(px(210.0))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.settings.font_menu_scroll)
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .children(menu_items),
+                )
+                .child(vertical_scrollbar(
+                    &self.settings.font_menu_scroll,
+                    look,
+                    5.0,
+                )),
+        );
 
         div()
             .w_full()
@@ -595,12 +586,7 @@ impl ZariNotes {
             .into_any_element()
     }
 
-    fn color_control(
-        &self,
-        slot: ColorSlot,
-        look: &Tokens,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn color_control(&self, slot: ColorSlot, look: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let colors = self.customization.colors(self.appearance);
         let picker_open = self.settings.open_picker == Some(slot);
         let current = slot.get(colors);
@@ -629,7 +615,11 @@ impl ZariNotes {
                     .text_color(look.ink)
                     .child(slot.label()),
             )
-            .child(div().w(px(110.0)).child(self.settings.hex_inputs[slot.index()].clone()));
+            .child(
+                div()
+                    .w(px(110.0))
+                    .child(self.settings.hex_inputs[slot.index()].clone()),
+            );
 
         if !picker_open {
             return row.into_any_element();

@@ -191,19 +191,6 @@ pub fn spans(line: &str, fenced: bool) -> (Vec<(Range<usize>, Kind)>, bool) {
     (out, false)
 }
 
-/// Track whether each line in `lines` starts inside a fenced code block.
-pub fn fence_states(lines: &[String]) -> Vec<bool> {
-    let mut states = Vec::with_capacity(lines.len());
-    let mut in_fence = false;
-    for line in lines {
-        states.push(in_fence);
-        if is_fence(line) {
-            in_fence = !in_fence;
-        }
-    }
-    states
-}
-
 fn fence_line(line: &str, fenced: bool) -> Option<(Spans, bool)> {
     is_fence(line).then(|| (vec![(0..line.len(), Kind::Marker)], !fenced))
 }
@@ -523,7 +510,8 @@ mod tests {
         let line = "see **café** and `code`";
         let cafe_start = line.find("café").unwrap();
         let cafe_end = cafe_start + "café".len();
-        let (runs, fenced) = line_runs(line, false, Some(cafe_start..cafe_end), &base, &mono, &look);
+        let (runs, fenced) =
+            line_runs(line, false, Some(cafe_start..cafe_end), &base, &mono, &look);
         assert!(!fenced);
         assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), line.len());
         assert!(runs.iter().any(|r| r.background_color.is_some()));

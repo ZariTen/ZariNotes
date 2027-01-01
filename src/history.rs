@@ -30,16 +30,6 @@ pub enum EditKind {
     Other,
 }
 
-/// How an editor event should affect the history.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Input {
-    Edit(EditKind),
-    /// The caret moved. The next edit starts a new step.
-    Moved,
-    /// Scroll, modifiers, and the like.
-    Ignore,
-}
-
 /// A new undo step isn't committed until the note actually changes.
 pub struct NewStep(Option<Group>);
 

@@ -27,12 +27,15 @@ impl ZariNotes {
             .flex()
             .flex_col()
             .gap(px(16.0))
-            .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _window, cx| {
-                cx.stop_propagation();
-                entity.update(cx, |app, cx| {
-                    app.ask_create(PathBuf::new(), event.position, None, cx);
-                });
-            })
+            .on_mouse_down(
+                MouseButton::Right,
+                move |event: &MouseDownEvent, _window, cx| {
+                    cx.stop_propagation();
+                    entity.update(cx, |app, cx| {
+                        app.ask_create(PathBuf::new(), event.position, None, cx);
+                    });
+                },
+            )
             .child(self.workspace_header(&look, cx))
             .child(self.search_bar(&look, cx))
             .child({
@@ -477,9 +480,15 @@ impl ZariNotes {
             .flex_col()
             .w_full()
             .gap(px(2.0))
-            .child(popup_item("ctx-new-note", "New Note", look.ink, look, move |cx| {
-                entity_note.update(cx, |app, cx| app.pick_create(CreateKind::Note, cx));
-            }))
+            .child(popup_item(
+                "ctx-new-note",
+                "New Note",
+                look.ink,
+                look,
+                move |cx| {
+                    entity_note.update(cx, |app, cx| app.pick_create(CreateKind::Note, cx));
+                },
+            ))
             .child(popup_item(
                 "ctx-new-folder",
                 "New Folder",
@@ -493,9 +502,15 @@ impl ZariNotes {
         if can_delete {
             col = col
                 .child(div().py(px(2.0)).child(divider(look)))
-                .child(popup_item("ctx-delete", "Delete", look.danger, look, move |cx| {
-                    entity_delete.update(cx, |app, cx| app.ask_delete(cx));
-                }));
+                .child(popup_item(
+                    "ctx-delete",
+                    "Delete",
+                    look.danger,
+                    look,
+                    move |cx| {
+                        entity_delete.update(cx, |app, cx| app.ask_delete(cx));
+                    },
+                ));
         }
         col.into_any_element()
     }

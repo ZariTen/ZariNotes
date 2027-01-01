@@ -112,4 +112,4 @@ Make sure `~/.local/bin` is on your `PATH`. Log out and back in if ZariNotes doe
 
 ## License
 
-ZariNotes is free software written in Rust with [iced](https://iced.rs), licensed under [GPL-3.0-or-later](LICENSE).
+ZariNotes is free software written in Rust with [GPUI](https://gpui.rs), licensed under [GPL-3.0-or-later](LICENSE).

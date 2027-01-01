@@ -164,10 +164,6 @@ impl TextBuffer {
         self.lines.len() == 1 && self.lines[0].is_empty()
     }
 
-    pub fn byte_len(&self) -> usize {
-        self.lines.iter().map(String::len).sum::<usize>() + self.lines.len().saturating_sub(1)
-    }
-
     pub fn cursor(&self) -> Position {
         self.selection.head
     }
@@ -199,9 +195,9 @@ impl TextBuffer {
         }
         let mut out = String::new();
         out.push_str(&self.lines[start.line][start.column..]);
-        for line in (start.line + 1)..end.line {
+        for line in &self.lines[(start.line + 1)..end.line] {
             out.push('\n');
-            out.push_str(&self.lines[line]);
+            out.push_str(line);
         }
         out.push('\n');
         out.push_str(&self.lines[end.line][..end.column]);
@@ -256,10 +252,7 @@ impl TextBuffer {
                 }
             }
         }
-        self.set_selection(
-            Position::new(pos.line, start),
-            Position::new(pos.line, end),
-        );
+        self.set_selection(Position::new(pos.line, start), Position::new(pos.line, end));
     }
 
     pub fn select_line(&mut self, line: usize) {
@@ -276,8 +269,8 @@ impl TextBuffer {
     pub fn offset_for_position(&self, pos: Position) -> usize {
         let pos = self.clamp_position(pos);
         let mut offset = 0;
-        for i in 0..pos.line {
-            offset += self.lines[i].len() + 1;
+        for line in &self.lines[..pos.line] {
+            offset += line.len() + 1;
         }
         offset + pos.column
     }
@@ -305,11 +298,7 @@ impl TextBuffer {
     }
 
     pub fn utf16_len(&self) -> usize {
-        let line_units: usize = self
-            .lines
-            .iter()
-            .map(|l| l.encode_utf16().count())
-            .sum();
+        let line_units: usize = self.lines.iter().map(|l| l.encode_utf16().count()).sum();
         line_units + self.lines.len().saturating_sub(1)
     }
 
@@ -545,6 +534,7 @@ impl TextBuffer {
         true
     }
 
+    #[cfg(test)]
     pub fn insert_char(&mut self, ch: char) -> bool {
         let mut buf = [0u8; 4];
         self.insert_text(ch.encode_utf8(&mut buf))

@@ -133,10 +133,6 @@ impl MarkdownEditor {
         self.buffer.lines()
     }
 
-    pub fn line_count(&self) -> usize {
-        self.buffer.line_count()
-    }
-
     pub fn cursor(&self) -> Position {
         self.buffer.cursor()
     }
@@ -145,32 +141,15 @@ impl MarkdownEditor {
         self.buffer.selection()
     }
 
-    pub fn has_selection(&self) -> bool {
-        self.buffer.has_selection()
-    }
-
-    pub fn selected_text(&self) -> Option<String> {
-        self.buffer.selected_text()
-    }
-
     pub fn scroll_handle(&self) -> &ScrollHandle {
         &self.scroll_handle
-    }
-
-    pub fn is_focused(&self, window: &Window) -> bool {
-        self.focus_handle.is_focused(window)
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus_handle, cx);
     }
 
-    pub fn set_text_and_cursor(
-        &mut self,
-        text: &str,
-        cursor: Position,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn set_text_and_cursor(&mut self, text: &str, cursor: Position, cx: &mut Context<Self>) {
         self.buffer = TextBuffer::from_text(text);
         self.buffer.set_cursor(cursor);
         self.cache.clear();
@@ -198,13 +177,11 @@ impl MarkdownEditor {
         cx.notify();
     }
 
-    pub fn set_selection(&mut self, anchor: Position, head: Position, cx: &mut Context<Self>) {
-        self.buffer.set_selection(anchor, head);
-        self.needs_scroll_to_caret = true;
-        cx.notify();
-    }
-
-    pub fn set_find_match(&mut self, find_match: Option<(usize, Range<usize>)>, cx: &mut Context<Self>) {
+    pub fn set_find_match(
+        &mut self,
+        find_match: Option<(usize, Range<usize>)>,
+        cx: &mut Context<Self>,
+    ) {
         if self.find_match != find_match {
             self.find_match = find_match;
             cx.notify();
@@ -248,10 +225,6 @@ impl MarkdownEditor {
         line_h * pos.line as f32
     }
 
-    pub fn last_bounds(&self) -> Option<Bounds<Pixels>> {
-        self.last_bounds
-    }
-
     fn font_size(&self) -> Pixels {
         match self.mode {
             EditorMode::Source => px(15.0),
@@ -275,7 +248,11 @@ impl MarkdownEditor {
     }
 
     fn mono_font(&self, theme: &AppTheme) -> Font {
-        system_font::make_font(theme.mono_font.clone(), FontWeight::NORMAL, FontStyle::Normal)
+        system_font::make_font(
+            theme.mono_font.clone(),
+            FontWeight::NORMAL,
+            FontStyle::Normal,
+        )
     }
 
     fn at_top(&self) -> bool {
@@ -453,12 +430,7 @@ impl MarkdownEditor {
     ) {
         self.handle_motion(Motion::DocumentEnd, true, window, cx);
     }
-    fn on_select_page_up(
-        &mut self,
-        _: &SelectPageUp,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_select_page_up(&mut self, _: &SelectPageUp, window: &mut Window, cx: &mut Context<Self>) {
         self.handle_motion(Motion::PageUp, true, window, cx);
     }
     fn on_select_page_down(
@@ -583,6 +555,7 @@ impl MarkdownEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        cx.stop_propagation();
         window.focus(&self.focus_handle, cx);
         self.is_selecting = true;
         let pos = self.position_for_point(event.position);
@@ -625,14 +598,15 @@ impl MarkdownEditor {
             let anchor = self.buffer.selection().anchor;
             self.buffer.set_selection(anchor, pos);
             self.finish_move(window, cx);
-        } else if self.mode == EditorMode::LiveSegment && event.dragging() {
-            if let Some(bounds) = self.last_bounds {
-                let rel = point(
-                    event.position.x - bounds.left(),
-                    event.position.y - bounds.top(),
-                );
-                cx.emit(EditorEvent::Edge(EdgeEvent::DragMove(rel)));
-            }
+        } else if self.mode == EditorMode::LiveSegment
+            && event.dragging()
+            && let Some(bounds) = self.last_bounds
+        {
+            let rel = point(
+                event.position.x - bounds.left(),
+                event.position.y - bounds.top(),
+            );
+            cx.emit(EditorEvent::Edge(EdgeEvent::DragMove(rel)));
         }
     }
 
@@ -854,9 +828,10 @@ impl EntityInputHandler for MarkdownEditor {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        self.buffer.marked_range.as_ref().map(|r| {
-            self.buffer.offset_to_utf16(r.start)..self.buffer.offset_to_utf16(r.end)
-        })
+        self.buffer
+            .marked_range
+            .as_ref()
+            .map(|r| self.buffer.offset_to_utf16(r.start)..self.buffer.offset_to_utf16(r.end))
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -914,7 +889,9 @@ impl EntityInputHandler for MarkdownEditor {
         if let Some(sel) = new_selected_range_utf16 {
             let base = self.buffer.offset_to_utf16(start);
             let inserted = new_text.encode_utf16().count();
-            let s = self.buffer.offset_from_utf16(base + sel.start.min(inserted));
+            let s = self
+                .buffer
+                .offset_from_utf16(base + sel.start.min(inserted));
             let e = self.buffer.offset_from_utf16(base + sel.end.min(inserted));
             let p_start = self.buffer.position_for_offset(s);
             let p_end = self.buffer.position_for_offset(e);
@@ -954,7 +931,10 @@ impl EntityInputHandler for MarkdownEditor {
             point(bounds.size.width, start_pt.y)
         };
         Some(Bounds::from_corners(
-            point(bounds.left() + start_pt.x, bounds.top() + top_y + start_pt.y),
+            point(
+                bounds.left() + start_pt.x,
+                bounds.top() + top_y + start_pt.y,
+            ),
             point(
                 bounds.left() + end_pt.x,
                 bounds.top() + top_y + end_pt.y + line_h,
@@ -1083,7 +1063,8 @@ impl Element for CodeEditorElement {
                 let Some(Some(cached)) = ed.cache.get(line_idx) else {
                     continue;
                 };
-                let line_top = bounds.top() + ed.line_tops.get(line_idx).copied().unwrap_or(px(0.0));
+                let line_top =
+                    bounds.top() + ed.line_tops.get(line_idx).copied().unwrap_or(px(0.0));
                 if line_top + cached.height < clip.top() || line_top > clip.bottom() {
                     continue;
                 }
@@ -1285,9 +1266,16 @@ impl Render for MarkdownEditor {
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll_handle)
+                .cursor(CursorStyle::IBeam)
                 .p(px(32.0))
                 .pb(px(160.0))
-                .child(content)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|ed, event: &MouseDownEvent, window, cx| {
+                        ed.on_mouse_down(event, window, cx);
+                    }),
+                )
+                .child(content.min_h_full())
                 .into_any_element(),
         }
     }

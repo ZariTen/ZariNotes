@@ -11,9 +11,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font, FontStyle,
-    FontWeight, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement,
-    LayoutId, MouseButton, MouseDownEvent, ObjectFit, Pixels, SharedString,
-    StrikethroughStyle, StyledText, TextRun, Window, div, img, prelude::*, px,
+    FontWeight, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, ObjectFit, Pixels, SharedString, StrikethroughStyle, StyledText,
+    TextRun, Window, div, img, prelude::*, px,
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
@@ -33,11 +33,11 @@ pub enum Block {
     Paragraph {
         spans: Vec<InlineSpan>,
     },
-    CodeBlock {
+    Code {
         lang: Option<String>,
         code: String,
     },
-    BlockQuote {
+    Quote {
         blocks: Vec<Block>,
     },
     List {
@@ -74,7 +74,8 @@ pub struct InlineSpan {
 /// Parse Markdown into blocks using `pulldown-cmark` with tables,
 /// strikethrough, and GFM task lists enabled.
 pub fn parse(source: &str) -> Vec<Block> {
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let options =
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let parser = Parser::new_ext(source, options);
     let mut builder = AstBuilder::default();
     for event in parser {
@@ -342,9 +343,7 @@ impl AstBuilder {
                 standalone_image,
                 has_non_image,
             } => {
-                if !has_non_image
-                    && let Some((url, alt)) = standalone_image
-                {
+                if !has_non_image && let Some((url, alt)) = standalone_image {
                     self.push_block(Block::Image { url, alt });
                 } else if !spans.is_empty() {
                     self.push_block(Block::Paragraph { spans });
@@ -354,11 +353,11 @@ impl AstBuilder {
                 self.push_block(Block::Heading { level, spans });
             }
             Container::BlockQuote(blocks) => {
-                self.push_block(Block::BlockQuote { blocks });
+                self.push_block(Block::Quote { blocks });
             }
             Container::CodeBlock { lang, code } => {
                 let code = code.strip_suffix('\n').unwrap_or(&code).to_owned();
-                self.push_block(Block::CodeBlock { lang, code });
+                self.push_block(Block::Code { lang, code });
             }
             Container::List { start, items } => {
                 self.push_block(Block::List { start, items });
@@ -424,15 +423,19 @@ fn heading_level(level: HeadingLevel) -> u8 {
     }
 }
 
+pub type LinkHandler = Rc<dyn Fn(String, &mut Window, &mut App)>;
+pub type TaskToggleHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+pub type ResizeStartHandler = Rc<dyn Fn(usize, String, f32, f32, &mut Window, &mut App)>;
+
 /// Callbacks and context supplied when rendering parsed Markdown blocks.
 pub struct RenderContext<'a> {
     pub theme: &'a AppTheme,
     pub line: usize,
     pub note_dir: Option<&'a Path>,
     pub drag_resize: Option<(usize, &'a str, f32)>,
-    pub on_link: Rc<dyn Fn(String, &mut Window, &mut App)>,
-    pub on_toggle_task: Rc<dyn Fn(usize, &mut Window, &mut App)>,
-    pub on_resize_start: Rc<dyn Fn(usize, String, f32, f32, &mut Window, &mut App)>,
+    pub on_link: LinkHandler,
+    pub on_toggle_task: TaskToggleHandler,
+    pub on_resize_start: ResizeStartHandler,
 }
 
 /// Render a list of parsed [`Block`]s into a GPUI element column.
@@ -475,8 +478,8 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
             ctx.on_link.clone(),
             id_seed,
         ),
-        Block::CodeBlock { code, .. } => render_code_block(code, ctx.theme),
-        Block::BlockQuote { blocks } => div()
+        Block::Code { code, .. } => render_code_block(code, ctx.theme),
+        Block::Quote { blocks } => div()
             .flex()
             .flex_row()
             .w_full()
@@ -534,12 +537,11 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
                         .w_full()
                         .gap(px(8.0))
                         .child(marker)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(render_blocks(&item.blocks, ctx, id_seed * 37 + i + 1)),
-                        ),
+                        .child(div().flex_1().min_w_0().child(render_blocks(
+                            &item.blocks,
+                            ctx,
+                            id_seed * 37 + i + 1,
+                        ))),
                 );
             }
             list.into_any_element()
@@ -569,7 +571,7 @@ fn render_task_checkbox(
     done: bool,
     line: usize,
     look: &Tokens,
-    on_toggle: Rc<dyn Fn(usize, &mut Window, &mut App)>,
+    on_toggle: TaskToggleHandler,
 ) -> AnyElement {
     let box_el = div()
         .size(px(16.0))
@@ -580,7 +582,10 @@ fn render_task_checkbox(
         .items_center()
         .justify_center()
         .cursor(CursorStyle::PointingHand)
-        .when(done, |el| el.bg(look.accent).child(icons::check(look.accent_text, 11.0)))
+        .when(done, |el| {
+            el.bg(look.accent)
+                .child(icons::check(look.accent_text, 11.0))
+        })
         .when(!done, |el| {
             el.border_1()
                 .border_color(look.border_strong)
@@ -605,7 +610,11 @@ fn render_code_block(code: &str, theme: &AppTheme) -> AnyElement {
     let string_c = rgb(0xAAC696);
     let comment_c = rgb(0x8A918B);
 
-    let mono = system_font::make_font(theme.mono_font.clone(), FontWeight::NORMAL, FontStyle::Normal);
+    let mono = system_font::make_font(
+        theme.mono_font.clone(),
+        FontWeight::NORMAL,
+        FontStyle::Normal,
+    );
     let font_size = px(TEXT_SIZE * 0.875);
     let line_height = px(TEXT_SIZE * 0.875 * 1.45);
 
@@ -689,14 +698,10 @@ fn highlight_code_line(
                 i += 1;
             }
             let word = &line[start..i];
-            let is_kw = (!first_word_seen && start == line.len() - trimmed.len())
-                || is_code_keyword(word);
+            let is_kw =
+                (!first_word_seen && start == line.len() - trimmed.len()) || is_code_keyword(word);
             first_word_seen = true;
-            runs.push(code_run(
-                i - start,
-                mono,
-                if is_kw { keyword } else { fg },
-            ));
+            runs.push(code_run(i - start, mono, if is_kw { keyword } else { fg }));
             continue;
         }
         let start = i;
@@ -841,9 +846,7 @@ fn render_table(
 
 fn render_image(url: &str, alt: &str, ctx: &RenderContext<'_>) -> AnyElement {
     let look = &ctx.theme.look;
-    let Some(path): Option<PathBuf> = ctx
-        .note_dir
-        .and_then(|dir| images::image_path(dir, url))
+    let Some(path): Option<PathBuf> = ctx.note_dir.and_then(|dir| images::image_path(dir, url))
     else {
         let fallback = if alt.is_empty() { url } else { alt };
         return div()
@@ -917,7 +920,7 @@ fn render_inlines(
     base_weight: FontWeight,
     base_color: Color,
     theme: &AppTheme,
-    on_link: Rc<dyn Fn(String, &mut Window, &mut App)>,
+    on_link: LinkHandler,
     id_seed: usize,
 ) -> AnyElement {
     let look = &theme.look;
@@ -1027,7 +1030,7 @@ struct LinkText {
     id: ElementId,
     text: StyledText,
     links: Vec<(Range<usize>, String)>,
-    on_link: Rc<dyn Fn(String, &mut Window, &mut App)>,
+    on_link: LinkHandler,
 }
 
 impl Element for LinkText {
@@ -1111,7 +1114,9 @@ mod tests {
 
     #[test]
     fn parses_headings_tasks_code_images_and_tables() {
-        let blocks = parse("# Title\n\n- [x] Ship `.deb`\n\n![](.images/a.png?w=240)\n\n```sh\nnix run\n```\n");
+        let blocks = parse(
+            "# Title\n\n- [x] Ship `.deb`\n\n![](.images/a.png?w=240)\n\n```sh\nnix run\n```\n",
+        );
         assert!(matches!(blocks[0], Block::Heading { level: 1, .. }));
         assert!(matches!(
             &blocks[1],
@@ -1123,7 +1128,7 @@ mod tests {
         ));
         assert!(matches!(
             &blocks[3],
-            Block::CodeBlock { lang: Some(lang), code } if lang == "sh" && code == "nix run"
+            Block::Code { lang: Some(lang), code } if lang == "sh" && code == "nix run"
         ));
     }
 
@@ -1134,7 +1139,11 @@ mod tests {
             panic!("expected paragraph");
         };
         assert!(spans.iter().any(|s| s.bold && s.text == "bold"));
-        assert!(spans.iter().any(|s| s.link.as_deref() == Some("zari-wiki:Design")));
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.link.as_deref() == Some("zari-wiki:Design"))
+        );
         assert!(spans.iter().any(|s| s.code && s.text == "code"));
     }
 }

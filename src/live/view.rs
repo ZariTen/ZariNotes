@@ -86,21 +86,8 @@ impl LiveView {
         self.state.cursor()
     }
 
-    pub fn has_selection(&self) -> bool {
-        self.state.has_selection()
-    }
-
-    pub fn editor_entity(&self) -> &Entity<MarkdownEditor> {
-        &self.editor
-    }
-
     pub fn scroll_handle(&self) -> &ScrollHandle {
         &self.scroll_handle
-    }
-
-    pub fn set_note_dir(&mut self, note_dir: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.note_dir = note_dir;
-        cx.notify();
     }
 
     pub fn set_find_match(
@@ -150,7 +137,8 @@ impl LiveView {
                 .contains(&pos.line)
                 .then(|| (pos.line - range.start, byte_range.clone()))
         });
-        self.editor.update(cx, |ed, cx| ed.set_find_match(local, cx));
+        self.editor
+            .update(cx, |ed, cx| ed.set_find_match(local, cx));
     }
 
     fn on_editor_event(
@@ -294,31 +282,6 @@ impl LiveView {
         }
     }
 
-    fn scroll_caret_into_view(&mut self, editor: &Entity<MarkdownEditor>, cx: &App) {
-        let viewport = self.scroll_handle.bounds();
-        if viewport.size.height <= px(0.0) {
-            return;
-        }
-        let Some(editor_bounds) = editor.read(cx).last_bounds() else {
-            return;
-        };
-        let caret_local = editor.read(cx).caret_y_offset();
-        let caret_win_y = editor_bounds.top() + caret_local;
-        let offset = self.scroll_handle.offset();
-        let margin = px(LINE_HEIGHT * 2.0);
-        let line_h = px(LINE_HEIGHT);
-
-        if caret_win_y - margin < viewport.top() {
-            let delta = viewport.top() - (caret_win_y - margin);
-            let next_y = (offset.y + delta).min(px(0.0));
-            self.scroll_handle.set_offset(point(offset.x, next_y));
-        } else if caret_win_y + line_h + margin > viewport.bottom() {
-            let delta = (caret_win_y + line_h + margin) - viewport.bottom();
-            let next_y = offset.y - delta;
-            self.scroll_handle.set_offset(point(offset.x, next_y));
-        }
-    }
-
     fn render_segment(
         &self,
         index: usize,
@@ -328,7 +291,7 @@ impl LiveView {
     ) -> AnyElement {
         let look = &theme.look;
         let entity = cx.entity();
-        let on_link: Rc<dyn Fn(String, &mut Window, &mut App)> = {
+        let on_link: markdown::LinkHandler = {
             let entity = entity.clone();
             Rc::new(move |url, _window, cx| {
                 entity.update(cx, |_view, cx| {
@@ -336,7 +299,7 @@ impl LiveView {
                 });
             })
         };
-        let on_toggle_task: Rc<dyn Fn(usize, &mut Window, &mut App)> = {
+        let on_toggle_task: markdown::TaskToggleHandler = {
             let entity = entity.clone();
             Rc::new(move |line, _window, cx| {
                 entity.update(cx, |view, cx| {
@@ -350,7 +313,7 @@ impl LiveView {
                 });
             })
         };
-        let on_resize_start: Rc<dyn Fn(usize, String, f32, f32, &mut Window, &mut App)> = {
+        let on_resize_start: markdown::ResizeStartHandler = {
             let entity = entity.clone();
             Rc::new(move |line, url, width, x, _window, cx| {
                 entity.update(cx, |view, cx| {
@@ -440,6 +403,7 @@ impl LiveView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
                     let local = bounds_map_down.borrow().get(&index).map(|b| {
                         (
                             f32::from(event.position.x - b.left()),
@@ -488,11 +452,10 @@ impl Render for LiveView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<AppTheme>().clone();
 
-        if self.needs_scroll {
-            self.needs_scroll = false;
-            let editor = self.editor.clone();
-            self.scroll_caret_into_view(&editor, cx);
-        }
+        // Sync scroll after the editor mounts/moves to a new segment, with no
+        // 1-frame lag, by reading the active editor's fresh prepaint bounds.
+        let scroll_if_needed = self.needs_scroll;
+        self.needs_scroll = false;
 
         // Global mouse listeners while resizing an image or dragging a selection
         // so fast drags outside a segment never drop release events.
@@ -538,7 +501,40 @@ impl Render for LiveView {
                 let seg_el = self.render_segment(i, &self.state.segments[i], &theme, cx);
                 column = column.child(seg_el);
             } else if start == editor_lines.start {
-                column = column.child(div().w_full().child(self.editor.clone()));
+                let scroll_handle = self.scroll_handle.clone();
+                let editor_entity = self.editor.clone();
+                let scroll_probe = canvas(
+                    move |bounds, _window, cx| {
+                        if scroll_if_needed {
+                            let viewport = scroll_handle.bounds();
+                            if viewport.size.height > px(0.0) {
+                                let caret_local = editor_entity.read(cx).caret_y_offset();
+                                let caret_win_y = bounds.top() + caret_local;
+                                let offset = scroll_handle.offset();
+                                let margin = px(LINE_HEIGHT * 2.0);
+                                let line_h = px(LINE_HEIGHT);
+                                if caret_win_y - margin < viewport.top() {
+                                    let delta = viewport.top() - (caret_win_y - margin);
+                                    let next_y = (offset.y + delta).min(px(0.0));
+                                    scroll_handle.set_offset(point(offset.x, next_y));
+                                } else if caret_win_y + line_h + margin > viewport.bottom() {
+                                    let delta = (caret_win_y + line_h + margin) - viewport.bottom();
+                                    scroll_handle.set_offset(point(offset.x, offset.y - delta));
+                                }
+                            }
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0();
+                column = column.child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .child(scroll_probe)
+                        .child(self.editor.clone()),
+                );
             }
         }
 
@@ -553,6 +549,17 @@ impl Render for LiveView {
             .when(self.state.is_resizing(), |el| {
                 el.cursor(CursorStyle::ResizeUpLeftDownRight)
             })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, _event, window, cx| {
+                    let last = view.state.segments.len().saturating_sub(1);
+                    view.state.activate(last, None, false);
+                    view.push_state_to_editor(cx);
+                    view.focus(window, cx);
+                    cx.emit(LiveEvent::SelectionChanged);
+                    cx.notify();
+                }),
+            )
             .child(column)
     }
 }

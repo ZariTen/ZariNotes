@@ -38,7 +38,7 @@ Section: editors
 Priority: optional
 Architecture: amd64
 Maintainer: ZariTen <48529745+ZariTen@users.noreply.github.com>
-Depends: libc6 (>= 2.41), libgcc-s1, libfontconfig1, libgl1, libegl1, libvulkan1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libxcb1, libxext6
+Depends: libc6 (>= 2.41), libgcc-s1, libfontconfig1, libfreetype6, libgl1, libegl1, libvulkan1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libxcb1, libxext6
 Recommends: xdg-desktop-portal, wl-clipboard, xclip
 Homepage: https://github.com/ZariTen/ZariNotes
 Description: Offline Markdown writer

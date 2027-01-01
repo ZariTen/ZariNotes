@@ -90,11 +90,11 @@ impl TextInput {
         self
     }
 
-    pub fn value(&self) -> &str {
-        self.content()
-    }
-
-    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
         self.placeholder = placeholder.into();
         cx.notify();
     }
@@ -443,9 +443,10 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        self.buffer.marked_range.as_ref().map(|r| {
-            self.buffer.offset_to_utf16(r.start)..self.buffer.offset_to_utf16(r.end)
-        })
+        self.buffer
+            .marked_range
+            .as_ref()
+            .map(|r| self.buffer.offset_to_utf16(r.start)..self.buffer.offset_to_utf16(r.end))
     }
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -494,7 +495,9 @@ impl EntityInputHandler for TextInput {
         if let Some(sel) = new_selected_range_utf16 {
             let base = self.buffer.offset_to_utf16(start);
             let inserted = clean.encode_utf16().count();
-            let s = self.buffer.offset_from_utf16(base + sel.start.min(inserted));
+            let s = self
+                .buffer
+                .offset_from_utf16(base + sel.start.min(inserted));
             let e = self.buffer.offset_from_utf16(base + sel.end.min(inserted));
             self.buffer
                 .set_selection(Position::new(0, s), Position::new(0, e));
@@ -510,7 +513,10 @@ impl EntityInputHandler for TextInput {
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         if self.content().is_empty() {
-            return Some(Bounds::new(bounds.origin, size(px(0.0), bounds.size.height)));
+            return Some(Bounds::new(
+                bounds.origin,
+                size(px(0.0), bounds.size.height),
+            ));
         }
         let ShapedInputLine { shaped, font, text } = self.last_layout.as_ref()?;
         let refreshed;
@@ -619,7 +625,8 @@ impl Element for TextInputElement {
         let selected_range = input.selected_range();
         let cursor = input.cursor_offset();
         let font_size = px(input.text_size);
-        let font = system_font::make_font(theme.ui_font.clone(), FontWeight::NORMAL, FontStyle::Normal);
+        let font =
+            system_font::make_font(theme.ui_font.clone(), FontWeight::NORMAL, FontStyle::Normal);
 
         let (display_text, color): (SharedString, Hsla) = if is_empty {
             (input.placeholder.clone(), hsla(theme.look.muted))
@@ -726,14 +733,11 @@ impl Element for TextInputElement {
             if let Some(selection) = prepaint.selection.take() {
                 window.paint_quad(selection);
             }
-            let _ = prepaint.line.shaped.paint(
-                origin,
-                line_height,
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
+            let _ =
+                prepaint
+                    .line
+                    .shaped
+                    .paint(origin, line_height, TextAlign::Left, None, window, cx);
             if focus_handle.is_focused(window)
                 && let Some(cursor) = prepaint.cursor.take()
             {
@@ -814,9 +818,7 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .child(TextInputElement {
-                input: cx.entity(),
-            })
+            .child(TextInputElement { input: cx.entity() })
             .when(focused && self.invalid, |el| {
                 el.border_color(with_alpha(look.danger, 0.95))
             })

@@ -9,8 +9,8 @@ use std::rc::Rc;
 
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
 
-pub use buffer::{Motion, Position, Selection, TextBuffer};
-pub use code_editor::{EdgeEvent, EditorEvent, EditorMode, MarkdownEditor};
+pub use buffer::Position;
+pub use code_editor::MarkdownEditor;
 pub use text_input::{TextInput, TextInputEvent};
 
 actions!(
