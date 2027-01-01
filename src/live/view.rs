@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, CursorStyle, Entity, EventEmitter, FocusHandle, Focusable,
-    MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, Subscription, Window, canvas,
-    div, point, prelude::*, px,
+    AnyElement, App, Bounds, Context, CursorStyle, DispatchPhase, Entity, EventEmitter,
+    FocusHandle, Focusable, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle,
+    Subscription, Window, canvas, div, point, prelude::*, px,
 };
 
 use super::{DragEndOutcome, Kind, LINE_HEIGHT, LiveState, Nav, Segment, TEXT_SIZE};
@@ -395,6 +395,9 @@ impl LiveView {
 
         div()
             .relative()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
             .w_full()
             .pl(px(indent))
             .cursor(cursor_style)
@@ -449,46 +452,24 @@ impl LiveView {
 }
 
 impl Render for LiveView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<AppTheme>().clone();
+
+        let seg_count = self.state.segments.len();
+        self.segment_bounds
+            .borrow_mut()
+            .retain(|&idx, _| idx < seg_count);
 
         // Sync scroll after the editor mounts/moves to a new segment, with no
         // 1-frame lag, by reading the active editor's fresh prepaint bounds.
         let scroll_if_needed = self.needs_scroll;
         self.needs_scroll = false;
 
-        // Global mouse listeners while resizing an image or dragging a selection
-        // so fast drags outside a segment never drop release events.
-        if self.state.is_resizing() || self.state.is_dragging() {
-            let entity = cx.entity();
-            let resizing = self.state.is_resizing();
-            window.on_mouse_event(move |event: &MouseMoveEvent, _phase, _window, cx| {
-                if resizing {
-                    entity.update(cx, |view, cx| {
-                        if view.state.resize_to(f32::from(event.position.x)) {
-                            cx.notify();
-                        }
-                    });
-                }
-            });
-            let entity_up = cx.entity();
-            window.on_mouse_event(move |event: &MouseUpEvent, _phase, window, cx| {
-                if event.button == MouseButton::Left {
-                    entity_up.update(cx, |view, cx| {
-                        let was_dragging = view.state.is_dragging();
-                        view.finish_drag(cx);
-                        if was_dragging {
-                            view.focus(window, cx);
-                        }
-                    });
-                }
-            });
-        }
-
         let editor_lines = self.state.editor_lines();
         let mut column = div()
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .w_full()
             .max_w(px(780.0))
             .px(px(40.0))
@@ -531,6 +512,9 @@ impl Render for LiveView {
                 column = column.child(
                     div()
                         .relative()
+                        .flex()
+                        .flex_col()
+                        .flex_shrink_0()
                         .w_full()
                         .child(scroll_probe)
                         .child(self.editor.clone()),
@@ -538,9 +522,50 @@ impl Render for LiveView {
             }
         }
 
+        // Register global mouse-move / mouse-up listeners during the paint phase
+        // (required by GPUI) while resizing an image or dragging a selection so
+        // fast drags outside a segment never drop release events.
+        let drag_listener = (self.state.is_resizing() || self.state.is_dragging()).then(|| {
+            let entity = cx.entity();
+            let resizing = self.state.is_resizing();
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _cx| {
+                    if resizing {
+                        let entity_move = entity.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _window, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                entity_move.update(cx, |view, cx| {
+                                    if view.state.resize_to(f32::from(event.position.x)) {
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                    let entity_up = entity.clone();
+                    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                            entity_up.update(cx, |view, cx| {
+                                let was_dragging = view.state.is_dragging();
+                                view.finish_drag(cx);
+                                if was_dragging {
+                                    view.focus(window, cx);
+                                }
+                            });
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0()
+        });
+
         div()
             .id("live-preview-scroll")
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll_handle)
             .flex()
@@ -560,6 +585,7 @@ impl Render for LiveView {
                     cx.notify();
                 }),
             )
+            .children(drag_listener)
             .child(column)
     }
 }

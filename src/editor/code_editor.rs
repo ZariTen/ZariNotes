@@ -1051,8 +1051,11 @@ impl Element for CodeEditorElement {
                 .unwrap_or_default();
             caret_quad = Some(fill(
                 Bounds::new(
-                    point(bounds.left() + local.x, bounds.top() + top + local.y),
-                    size(px(2.0), line_h),
+                    point(
+                        bounds.left() + local.x,
+                        bounds.top() + top + local.y + px(1.0),
+                    ),
+                    size(px(2.0), (line_h - px(2.0)).max(px(10.0))),
                 ),
                 theme.look.accent,
             ));
@@ -1263,19 +1266,31 @@ impl Render for MarkdownEditor {
             EditorMode::LiveSegment => content.into_any_element(),
             EditorMode::Source => div()
                 .id("source-editor-scroll")
-                .size_full()
+                .flex_1()
+                .min_h_0()
+                .w_full()
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll_handle)
+                .flex()
+                .flex_col()
                 .cursor(CursorStyle::IBeam)
-                .p(px(32.0))
-                .pb(px(160.0))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|ed, event: &MouseDownEvent, window, cx| {
                         ed.on_mouse_down(event, window, cx);
                     }),
                 )
-                .child(content.min_h_full())
+                .child(
+                    div()
+                        .w_full()
+                        .flex_grow(1.0)
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_col()
+                        .p(px(32.0))
+                        .pb(px(160.0))
+                        .child(content),
+                )
                 .into_any_element(),
         }
     }

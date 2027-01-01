@@ -302,6 +302,7 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        cx.stop_propagation();
         window.focus(&self.focus_handle, cx);
         self.is_selecting = true;
         let idx = self.index_for_mouse_position(event.position);
@@ -605,7 +606,7 @@ impl Element for TextInputElement {
         let text_size = self.input.read(cx).text_size;
         let mut style = Style::default();
         style.size.width = relative(1.0).into();
-        style.size.height = px((text_size * 1.35).ceil()).into();
+        style.size.height = px((text_size * 1.3).ceil()).into();
         (window.request_layout(style, [], cx), ())
     }
 
@@ -780,6 +781,8 @@ impl Render for TextInput {
         };
 
         div()
+            .flex()
+            .items_center()
             .key_context("TextInput")
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)

@@ -13,7 +13,7 @@ use gpui::{
     AnyElement, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font, FontStyle,
     FontWeight, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, ObjectFit, Pixels, SharedString, StrikethroughStyle, StyledText,
-    TextRun, Window, div, img, prelude::*, px,
+    TextRun, Window, div, fill, img, point, prelude::*, px,
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
@@ -456,6 +456,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
             let text_el = render_inlines(
                 spans,
                 size,
+                1.2,
                 FontWeight::BOLD,
                 look.ink,
                 ctx.theme,
@@ -464,6 +465,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
             );
             div()
                 .w_full()
+                .flex_shrink_0()
                 .pt(px(if *level <= 2 { 6.0 } else { 4.0 }))
                 .pb(px(2.0))
                 .child(text_el)
@@ -472,6 +474,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
         Block::Paragraph { spans } => render_inlines(
             spans,
             TEXT_SIZE,
+            1.42,
             FontWeight::NORMAL,
             look.ink,
             ctx.theme,
@@ -482,6 +485,8 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
         Block::Quote { blocks } => div()
             .flex()
             .flex_row()
+            .flex_shrink_0()
+            .items_stretch()
             .w_full()
             .py(px(2.0))
             .child(
@@ -504,6 +509,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
             let mut list = div()
                 .flex()
                 .flex_col()
+                .flex_shrink_0()
                 .w_full()
                 .gap(px(TEXT_SIZE * 0.35))
                 .px(px(TEXT_SIZE * 0.5));
@@ -533,6 +539,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
                     div()
                         .flex()
                         .flex_row()
+                        .flex_shrink_0()
                         .items_start()
                         .w_full()
                         .gap(px(8.0))
@@ -550,6 +557,7 @@ fn render_block(block: &Block, ctx: &RenderContext<'_>, id_seed: usize) -> AnyEl
         Block::Image { url, alt } => render_image(url, alt, ctx),
         Block::Rule => div()
             .w_full()
+            .flex_shrink_0()
             .my(px(8.0))
             .h(px(1.0))
             .bg(look.border)
@@ -621,13 +629,14 @@ fn render_code_block(code: &str, theme: &AppTheme) -> AnyElement {
     let mut lines_col = div().flex().flex_col().w_full();
     for line in code.split('\n') {
         if line.is_empty() {
-            lines_col = lines_col.child(div().h(line_height));
+            lines_col = lines_col.child(div().flex_shrink_0().h(line_height));
         } else {
             let runs = highlight_code_line(line, &mono, fg, keyword, string_c, comment_c);
             let styled = StyledText::new(line.to_owned()).with_runs(runs);
             lines_col = lines_col.child(
                 div()
                     .w_full()
+                    .flex_shrink_0()
                     .text_size(font_size)
                     .line_height(line_height)
                     .child(styled),
@@ -637,17 +646,12 @@ fn render_code_block(code: &str, theme: &AppTheme) -> AnyElement {
 
     div()
         .w_full()
+        .flex_shrink_0()
         .px(px(18.0))
         .py(px(14.0))
         .my(px(4.0))
         .rounded(px(6.0))
         .bg(bg)
-        .border_1()
-        .border_color(if look.dark {
-            with_alpha(look.border, 0.6)
-        } else {
-            bg
-        })
         .child(lines_col)
         .into_any_element()
 }
@@ -776,6 +780,7 @@ fn render_table(
     let mut table = div()
         .flex()
         .flex_col()
+        .flex_shrink_0()
         .w_full()
         .my(px(4.0))
         .rounded(px(6.0))
@@ -802,6 +807,7 @@ fn render_table(
                     .child(render_inlines(
                         cell,
                         TEXT_SIZE * 0.92,
+                        1.35,
                         FontWeight::SEMIBOLD,
                         look.ink,
                         ctx.theme,
@@ -830,6 +836,7 @@ fn render_table(
                     .child(render_inlines(
                         cell,
                         TEXT_SIZE * 0.92,
+                        1.35,
                         FontWeight::NORMAL,
                         look.ink,
                         ctx.theme,
@@ -914,9 +921,11 @@ fn render_image(url: &str, alt: &str, ctx: &RenderContext<'_>) -> AnyElement {
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_inlines(
     spans: &[InlineSpan],
     font_size: f32,
+    line_height_ratio: f32,
     base_weight: FontWeight,
     base_color: Color,
     theme: &AppTheme,
@@ -927,33 +936,71 @@ fn render_inlines(
     let mut text = String::new();
     let mut runs = Vec::with_capacity(spans.len());
     let mut links: Vec<(Range<usize>, String)> = Vec::new();
+    let mut code_pills: Vec<Range<usize>> = Vec::new();
+    let pad_font = system_font::make_font(
+        theme.note_font.clone(),
+        FontWeight::NORMAL,
+        FontStyle::Normal,
+    );
 
     for span in spans {
         if span.text.is_empty() {
             continue;
         }
         let start = text.len();
-        let (piece, font, color, background_color) = if span.code {
-            // Subtle breathing room around inline code pills, matching Paper & Ink.
-            let padded = format!(" {} ", span.text);
-            (
-                padded,
-                system_font::make_font(
-                    theme.mono_font.clone(),
-                    if span.bold {
-                        FontWeight::BOLD
-                    } else {
-                        FontWeight::NORMAL
-                    },
-                    if span.italic {
-                        FontStyle::Italic
-                    } else {
-                        FontStyle::Normal
-                    },
-                ),
-                look.accent_text,
-                Some(hsla(look.accent)),
-            )
+        if span.code {
+            // Proportional spaces provide crisp horizontal pill padding around
+            // the monospace code span without bulky double-wide monospace gaps.
+            let code_font = system_font::make_font(
+                theme.mono_font.clone(),
+                if span.bold {
+                    FontWeight::BOLD
+                } else {
+                    FontWeight::NORMAL
+                },
+                if span.italic {
+                    FontStyle::Italic
+                } else {
+                    FontStyle::Normal
+                },
+            );
+            let fg = hsla(look.accent_text);
+            let strikethrough = span.strike.then(|| StrikethroughStyle {
+                thickness: px(1.0),
+                color: Some(fg),
+            });
+            text.push(' ');
+            runs.push(TextRun {
+                len: 1,
+                font: pad_font.clone(),
+                color: fg,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            });
+            text.push_str(&span.text);
+            runs.push(TextRun {
+                len: span.text.len(),
+                font: code_font,
+                color: fg,
+                background_color: None,
+                underline: None,
+                strikethrough,
+            });
+            text.push(' ');
+            runs.push(TextRun {
+                len: 1,
+                font: pad_font.clone(),
+                color: fg,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            });
+            let end = text.len();
+            code_pills.push(start..end);
+            if let Some(url) = &span.link {
+                links.push((start..end, url.clone()));
+            }
         } else {
             let weight = if span.bold {
                 FontWeight::BOLD
@@ -972,38 +1019,42 @@ fn render_inlines(
             } else {
                 base_color
             };
-            (
-                span.text.clone(),
-                system_font::make_font(theme.note_font.clone(), weight, style),
-                color,
-                None,
-            )
-        };
-        text.push_str(&piece);
-        let end = text.len();
-        if let Some(url) = &span.link {
-            links.push((start..end, url.clone()));
+            let font = system_font::make_font(theme.note_font.clone(), weight, style);
+            text.push_str(&span.text);
+            let end = text.len();
+            if let Some(url) = &span.link {
+                links.push((start..end, url.clone()));
+            }
+            let strikethrough = span.strike.then(|| StrikethroughStyle {
+                thickness: px(1.0),
+                color: Some(hsla(color)),
+            });
+            runs.push(TextRun {
+                len: end - start,
+                font,
+                color: hsla(color),
+                background_color: None,
+                underline: None,
+                strikethrough,
+            });
         }
-        let strikethrough = span.strike.then(|| StrikethroughStyle {
-            thickness: px(1.0),
-            color: Some(hsla(color)),
-        });
-        runs.push(TextRun {
-            len: end - start,
-            font,
-            color: hsla(color),
-            background_color,
-            underline: None,
-            strikethrough,
-        });
     }
 
-    let line_height = px(font_size * 1.42);
+    let line_height = px(font_size * line_height_ratio);
+    if text.is_empty() {
+        return div()
+            .w_full()
+            .flex_shrink_0()
+            .h(line_height)
+            .into_any_element();
+    }
+
     let styled = StyledText::new(SharedString::from(text)).with_runs(runs);
 
-    if links.is_empty() {
+    if links.is_empty() && code_pills.is_empty() {
         div()
             .w_full()
+            .flex_shrink_0()
             .text_size(px(font_size))
             .line_height(line_height)
             .child(styled)
@@ -1011,31 +1062,37 @@ fn render_inlines(
     } else {
         div()
             .w_full()
+            .flex_shrink_0()
             .text_size(px(font_size))
             .line_height(line_height)
-            .child(LinkText {
+            .child(RichText {
                 id: ElementId::Integer(id_seed as u64),
                 text: styled,
                 links,
+                code_pills,
+                pill_bg: look.accent,
                 on_link,
             })
             .into_any_element()
     }
 }
 
-/// Interactive rich-text element whose link ranges capture mouse-down clicks
-/// (opening the target without activating Live Preview edit mode), while
-/// non-link clicks bubble up to activate the segment cleanly.
-struct LinkText {
+/// Interactive rich-text element that paints rounded GPU inline code pills
+/// behind text glyphs and captures clicks on link ranges (opening the target
+/// without activating Live Preview edit mode) while letting non-link clicks
+/// bubble up cleanly.
+struct RichText {
     id: ElementId,
     text: StyledText,
     links: Vec<(Range<usize>, String)>,
+    code_pills: Vec<Range<usize>>,
+    pill_bg: Color,
     on_link: LinkHandler,
 }
 
-impl Element for LinkText {
+impl Element for RichText {
     type RequestLayoutState = ();
-    type PrepaintState = Hitbox;
+    type PrepaintState = Option<Hitbox>;
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -1063,10 +1120,10 @@ impl Element for LinkText {
         state: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
-    ) -> Hitbox {
+    ) -> Option<Hitbox> {
         self.text
             .prepaint(None, inspector_id, bounds, state, window, cx);
-        window.insert_hitbox(bounds, HitboxBehavior::Normal)
+        (!self.links.is_empty()).then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
     }
 
     fn paint(
@@ -1075,36 +1132,81 @@ impl Element for LinkText {
         inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _state: &mut Self::RequestLayoutState,
-        hitbox: &mut Hitbox,
+        hitbox: &mut Option<Hitbox>,
         window: &mut Window,
         cx: &mut App,
     ) {
         let layout = self.text.layout().clone();
-        let mouse_pos = window.mouse_position();
-        if let Ok(ix) = layout.index_for_position(mouse_pos)
-            && self.links.iter().any(|(range, _)| range.contains(&ix))
-        {
-            window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+
+        if let Some(hitbox) = hitbox.as_ref() {
+            let mouse_pos = window.mouse_position();
+            if let Ok(ix) = layout.index_for_position(mouse_pos)
+                && self.links.iter().any(|(range, _)| range.contains(&ix))
+            {
+                window.set_cursor_style(CursorStyle::PointingHand, hitbox);
+            }
+
+            let links = self.links.clone();
+            let on_link = self.on_link.clone();
+            let hitbox_clone = hitbox.clone();
+            let layout_click = layout.clone();
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble
+                    && event.button == MouseButton::Left
+                    && !event.modifiers.shift
+                    && hitbox_clone.is_hovered(window)
+                    && let Ok(ix) = layout_click.index_for_position(event.position)
+                    && let Some((_, url)) = links.iter().find(|(range, _)| range.contains(&ix))
+                {
+                    cx.stop_propagation();
+                    on_link(url.clone(), window, cx);
+                }
+            });
         }
 
-        let links = self.links.clone();
-        let on_link = self.on_link.clone();
-        let hitbox_clone = hitbox.clone();
-        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-            if phase == DispatchPhase::Bubble
-                && event.button == MouseButton::Left
-                && !event.modifiers.shift
-                && hitbox_clone.is_hovered(window)
-                && let Ok(ix) = layout.index_for_position(event.position)
-                && let Some((_, url)) = links.iter().find(|(range, _)| range.contains(&ix))
-            {
-                cx.stop_propagation();
-                on_link(url.clone(), window, cx);
+        if !self.code_pills.is_empty() {
+            let line_h = layout.line_height();
+            let inset_y = px(1.5);
+            let pill_color = self.pill_bg;
+            let radius = px(4.0);
+            for range in &self.code_pills {
+                let (Some(start_pt), Some(end_pt)) = (
+                    layout.position_for_index(range.start),
+                    layout.position_for_index(range.end),
+                ) else {
+                    continue;
+                };
+                if (f32::from(end_pt.y) - f32::from(start_pt.y)).abs() < 1.0 {
+                    if end_pt.x > start_pt.x {
+                        let quad_bounds = Bounds::from_corners(
+                            point(start_pt.x, start_pt.y + inset_y),
+                            point(end_pt.x, start_pt.y + line_h - inset_y),
+                        );
+                        window.paint_quad(fill(quad_bounds, pill_color).corner_radii(radius));
+                    }
+                } else {
+                    let mut y = start_pt.y;
+                    while y <= end_pt.y + px(0.5) {
+                        let is_first = (f32::from(y) - f32::from(start_pt.y)).abs() < 1.0;
+                        let is_last = (f32::from(y) - f32::from(end_pt.y)).abs() < 1.0;
+                        let x1 = if is_first { start_pt.x } else { bounds.left() };
+                        let x2 = if is_last { end_pt.x } else { bounds.right() };
+                        if x2 > x1 {
+                            let quad_bounds = Bounds::from_corners(
+                                point(x1, y + inset_y),
+                                point(x2, y + line_h - inset_y),
+                            );
+                            window.paint_quad(fill(quad_bounds, pill_color).corner_radii(radius));
+                        }
+                        y += line_h;
+                    }
+                }
             }
-        });
-
-        self.text
-            .paint(None, inspector_id, bounds, &mut (), &mut (), window, cx);
+            let _ = layout.paint_foreground(window, cx);
+        } else {
+            self.text
+                .paint(None, inspector_id, bounds, &mut (), &mut (), window, cx);
+        }
     }
 }
 
