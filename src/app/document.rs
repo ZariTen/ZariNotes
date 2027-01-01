@@ -59,6 +59,7 @@ impl ZariNotes {
 
     fn show_opened(&mut self, rel: PathBuf, body: &str, cx: &mut Context<Self>) {
         self.notice = None;
+        self.find = None;
         self.expand_ancestors(&rel);
         self.current = Some(rel);
         self.history.clear();
@@ -150,6 +151,7 @@ impl ZariNotes {
         self.last_snapshot = after;
         let current_text = self.text(cx);
         self.sync_dirty(current_text.as_deref());
+        self.refresh_find(cx);
         cx.notify();
     }
 
@@ -193,6 +195,7 @@ impl ZariNotes {
         self.load(&snap.text, snap.cursor, cx);
         let text = self.text(cx);
         self.sync_dirty(text.as_deref());
+        self.refresh_find(cx);
         self.last_snapshot = self.capture(cx);
         cx.notify();
     }
@@ -208,6 +211,13 @@ impl ZariNotes {
         };
         self.load(&text, cursor, cx);
         self.last_snapshot = self.capture(cx);
+        if self.find.is_some() {
+            self.refresh_find(cx);
+            if self.find_match().is_some() {
+                self.reveal_find_match(cx);
+            }
+            self.pending_focus = Some(PendingFocus::FindInputKeepSelection);
+        }
         cx.notify();
     }
 
@@ -291,6 +301,7 @@ impl ZariNotes {
 
     /// Forget the open note without saving it.
     pub(super) fn close_note(&mut self) {
+        self.find = None;
         self.current = None;
         self.doc = None;
         self.doc_sub = None;

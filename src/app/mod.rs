@@ -2,6 +2,8 @@
 
 mod create;
 mod document;
+mod find;
+mod paste;
 mod sidebar;
 mod style;
 mod view;
@@ -151,6 +153,8 @@ pub(super) struct CreatePrompt {
 pub(super) enum PendingFocus {
     Editor,
     CreateName,
+    FindInput,
+    FindInputKeepSelection,
 }
 
 /// Result of checking the last saved workspace on launch.
@@ -204,6 +208,9 @@ pub(crate) struct ZariNotes {
     pub(super) filter: String,
     pub(super) search_input: Entity<TextInput>,
     _search_sub: Subscription,
+    pub(super) find: Option<find::Find>,
+    pub(super) find_input: Entity<TextInput>,
+    _find_sub: Subscription,
     pub(super) sidebar_scroll: ScrollHandle,
     pub(super) backlinks_scroll: ScrollHandle,
     /// Problem worth showing above the editor. Routine success is not stored.
@@ -255,6 +262,16 @@ impl ZariNotes {
             }
         });
 
+        let find_input = cx.new(|cx| {
+            TextInput::new("Find in note…", cx)
+                .with_text_size(14.0)
+                .with_padding(6.0, 10.0)
+        });
+        let find_sub = cx.subscribe(&find_input, |this, _, event: &TextInputEvent, cx| match event {
+            TextInputEvent::Changed(query) => this.change_find(query.clone(), cx),
+            TextInputEvent::Submit { shift } => this.step_find(*shift, cx),
+        });
+
         let startup = StartupWorkspace::from_saved(load_last_workspace());
         let (missing_workspace, open_on_start) = match startup {
             StartupWorkspace::Open(dir) => (None, Some(dir)),
@@ -283,6 +300,9 @@ impl ZariNotes {
             filter: String::new(),
             search_input,
             _search_sub: search_sub,
+            find: None,
+            find_input,
+            _find_sub: find_sub,
             sidebar_scroll: ScrollHandle::new(),
             backlinks_scroll: ScrollHandle::new(),
             notice: None,
@@ -342,6 +362,15 @@ impl ZariNotes {
         match target {
             PendingFocus::CreateName => {
                 self.create_input.update(cx, |input, cx| input.focus(window, cx));
+            }
+            PendingFocus::FindInput => {
+                self.find_input.update(cx, |input, cx| {
+                    input.focus(window, cx);
+                    input.select_all_text(window, cx);
+                });
+            }
+            PendingFocus::FindInputKeepSelection => {
+                self.find_input.update(cx, |input, cx| input.focus(window, cx));
             }
             PendingFocus::Editor => match &self.doc {
                 Some(Doc::Live(live)) => live.update(cx, |v, cx| v.focus(window, cx)),
@@ -446,11 +475,18 @@ impl ZariNotes {
         self.toggle_mode(cx);
     }
 
-    pub(super) fn on_action_undo(&mut self, _: &Undo, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_action_undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        // Undo pressed while typing in Find must not modify the note.
+        if self.find.is_some() && self.find_input.read(cx).is_focused(window) {
+            return;
+        }
         self.undo(cx);
     }
 
-    pub(super) fn on_action_redo(&mut self, _: &Redo, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn on_action_redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find.is_some() && self.find_input.read(cx).is_focused(window) {
+            return;
+        }
         self.redo(cx);
     }
 
@@ -458,9 +494,9 @@ impl ZariNotes {
         &mut self,
         _: &OpenFind,
         _window: &mut Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
-        // Implemented in Commit 5 (`app/find.rs`).
+        self.open_find(cx);
     }
 
     pub(super) fn on_action_paste(
@@ -469,11 +505,7 @@ impl ZariNotes {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Image-aware clipboard paste is wired in Commit 5; fall back to plain
-        // text paste here so source and live editing work immediately.
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.paste_plain_text(&text, cx);
-        }
+        self.paste(cx);
     }
 
     pub(super) fn on_action_close_overlay(
@@ -484,7 +516,9 @@ impl ZariNotes {
     ) {
         if self.create.take().is_some() {
             cx.notify();
+            return;
         }
+        self.close_find(cx);
     }
 
     pub(super) fn clear_filter(&mut self, cx: &mut Context<Self>) {

@@ -74,6 +74,11 @@ impl ZariNotes {
                 .child(self.notice_bar(notice, look))
                 .child(divider(look));
         }
+        if self.doc.is_some()
+            && let Some(find_bar) = self.find_bar(look, cx)
+        {
+            page = page.child(find_bar).child(divider(look));
+        }
         page = page.child(self.editor_pane(look, cx));
 
         let mut main = div()
