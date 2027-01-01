@@ -1,147 +1,95 @@
-//! Interface and note text draw with alias families, each pointed at the
-//! family chosen in settings or the user's default sans-serif font.
-//!
-//! cosmic-text uses a family only for weights it has an exact face for, and
-//! counts a variable font as one regular face, so Medium or Bold text would
-//! otherwise come from unrelated fonts. An alias gets a face for every weight
-//! the app uses, each borrowing the nearest real face of its family.
-//!
-//! iced shapes all-ASCII text without font fallback, so a family missing a
-//! printable ASCII character draws it as a box. Only families whose regular
-//! face covers printable ASCII are offered or applied.
+//! Font resolution and enumeration backed by GPUI's native text system.
 
-use std::borrow::Cow;
+use std::sync::OnceLock;
 
-use iced::advanced::graphics::text::cosmic_text::FontSystem;
-use iced::advanced::graphics::text::cosmic_text::fontdb::{
-    FaceInfo, ID, Language, Stretch, Style, Weight,
-};
-use iced::advanced::graphics::text::font_system;
+use gpui::{App, Font, FontFeatures, FontStyle, FontWeight, SharedString};
 
-pub(crate) const UI_FAMILY: &str = "ZariNotes UI";
-pub(crate) const NOTE_FAMILY: &str = "ZariNotes Note";
-/// Always the system default, for text that must stay readable whatever
-/// font is chosen, such as the font pickers themselves.
-pub(crate) const DEFAULT_FAMILY: &str = "ZariNotes Default";
-const ALIASES: [&str; 3] = [UI_FAMILY, NOTE_FAMILY, DEFAULT_FAMILY];
-const WEIGHTS: [u16; 4] = [400, 500, 600, 700];
+use crate::config::Fonts;
 
-fn has_family(face: &FaceInfo, name: &str) -> bool {
-    face.families.iter().any(|(family, _)| family == name)
+static DEFAULT_UI: OnceLock<SharedString> = OnceLock::new();
+static DEFAULT_MONO: OnceLock<SharedString> = OnceLock::new();
+
+/// Platform default sans-serif typeface, always readable regardless of user choice.
+pub(crate) fn default_family() -> SharedString {
+    DEFAULT_UI.get_or_init(resolve_default_sans).clone()
 }
 
-/// The face an alias's regular weight borrows from `family`.
-fn regular_face(fonts: &FontSystem, family: &str) -> Option<ID> {
+/// Platform default monospace typeface for code blocks and Source mode.
+pub(crate) fn mono_family() -> SharedString {
+    DEFAULT_MONO.get_or_init(resolve_default_mono).clone()
+}
+
+/// Active interface typeface, falling back to the platform default.
+pub(crate) fn ui_family(fonts: &Fonts) -> SharedString {
     fonts
-        .db()
-        .faces()
-        .filter(|face| {
-            has_family(face, family)
-                && face.style == Style::Normal
-                && face.stretch == Stretch::Normal
-        })
-        .min_by_key(|face| face.weight.0.abs_diff(400))
-        .map(|face| face.id)
+        .interface
+        .as_deref()
+        .filter(|name| !name.is_empty())
+        .map(|name| SharedString::from(name.to_owned()))
+        .unwrap_or_else(default_family)
 }
 
-/// Whether `family` can draw interface and note text by itself.
-fn draws_ascii(fonts: &mut FontSystem, family: &str) -> bool {
-    let Some(id) = regular_face(fonts, family) else {
-        return false;
-    };
-    fonts.get_font(id, Weight::NORMAL).is_some_and(|font| {
-        let charmap = font.as_swash().charmap();
-        (' '..='~').all(|ch| charmap.map(ch) != 0)
-    })
+/// Active note prose typeface, falling back to the platform default.
+pub(crate) fn note_family(fonts: &Fonts) -> SharedString {
+    fonts
+        .note
+        .as_deref()
+        .filter(|name| !name.is_empty())
+        .map(|name| SharedString::from(name.to_owned()))
+        .unwrap_or_else(default_family)
 }
 
-/// Points `alias` at `family`, or at the system default when `family` is
-/// `None`, not installed, or cannot draw ASCII. Without any, text keeps
-/// cosmic-text's fallback.
-pub(crate) fn apply(alias: &str, family: Option<&str>) {
-    let Ok(mut fonts) = font_system().write() else {
-        return;
-    };
-    let raw = fonts.raw();
-    let chosen = family
-        .filter(|name| draws_ascii(raw, name))
-        .map(str::to_owned)
+/// Build a GPUI [`Font`] with the given family, weight, and slant.
+pub(crate) fn make_font(family: SharedString, weight: FontWeight, style: FontStyle) -> Font {
+    Font {
+        family,
+        features: FontFeatures::default(),
+        fallbacks: None,
+        weight,
+        style,
+    }
+}
+
+/// Installed font families from GPUI's text system, sorted case-insensitively.
+pub(crate) fn families(cx: &App) -> Vec<String> {
+    let mut names: Vec<String> = cx
+        .text_system()
+        .all_font_names()
         .into_iter()
-        .chain(default_families())
-        .find(|name| regular_face(raw, name).is_some());
-    let db = raw.db_mut();
-    let stale: Vec<_> = db
-        .faces()
-        .filter(|face| has_family(face, alias))
-        .map(|face| face.id)
-        .collect();
-    for id in stale {
-        db.remove_face(id);
-    }
-    if let Some(chosen) = chosen {
-        let faces: Vec<FaceInfo> = db
-            .faces()
-            .filter(|face| has_family(face, &chosen) && face.stretch == Stretch::Normal)
-            .cloned()
-            .collect();
-        for style in [Style::Normal, Style::Italic] {
-            for weight in WEIGHTS {
-                let nearest = faces
-                    .iter()
-                    .filter(|face| face.style == style)
-                    .min_by_key(|face| face.weight.0.abs_diff(weight));
-                if let Some(nearest) = nearest {
-                    db.push_face_info(FaceInfo {
-                        families: vec![(alias.to_owned(), Language::English_UnitedStates)],
-                        weight: Weight(weight),
-                        ..nearest.clone()
-                    });
-                }
-            }
-        }
-    }
-    // Loading nothing still bumps the font system's version, which makes iced
-    // shape text that is already laid out again, now with the new faces.
-    fonts.load_font(Cow::Owned(Vec::new()));
-}
-
-/// Installed families that can draw ASCII, sorted, for the font pickers.
-pub(crate) fn families() -> Vec<String> {
-    let Ok(mut fonts) = font_system().write() else {
-        return Vec::new();
-    };
-    let raw = fonts.raw();
-    let mut names: Vec<String> = raw
-        .db()
-        .faces()
-        .filter_map(|face| Some(face.families.first()?.0.clone()))
-        // Hidden system faces, the aliases, and iced's icon font are not text fonts.
-        .filter(|name| {
-            !name.starts_with('.') && !ALIASES.contains(&name.as_str()) && name != "Iced-Icons"
-        })
+        .filter(|name| !name.is_empty() && !name.starts_with('.'))
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
     names.dedup();
-    names.retain(|name| draws_ascii(raw, name));
     names
 }
 
-/// The platform UI font, first choice first.
-fn default_families() -> Vec<String> {
+fn resolve_default_sans() -> SharedString {
     if cfg!(target_os = "macos") {
-        return vec![".SF NS".into(), "Helvetica".into()];
+        return SharedString::new_static(".SystemUIFont");
     }
     if cfg!(windows) {
-        return vec!["Segoe UI".into()];
+        return SharedString::new_static("Segoe UI");
     }
-    // fontconfig resolves the desktop's default, including user overrides.
-    std::process::Command::new("fc-match")
-        .args(["-f", "%{family[0]}", "sans-serif"])
+    fc_match("sans-serif").unwrap_or_else(|| SharedString::new_static("sans-serif"))
+}
+
+fn resolve_default_mono() -> SharedString {
+    if cfg!(target_os = "macos") {
+        return SharedString::new_static("Menlo");
+    }
+    if cfg!(windows) {
+        return SharedString::new_static("Consolas");
+    }
+    fc_match("monospace").unwrap_or_else(|| SharedString::new_static("monospace"))
+}
+
+fn fc_match(pattern: &str) -> Option<SharedString> {
+    let output = std::process::Command::new("fc-match")
+        .args(["-f", "%{family[0]}", pattern])
         .output()
         .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|name| name.trim().to_owned())
-        .into_iter()
-        .collect()
+        .filter(|output| output.status.success())?;
+    let name = String::from_utf8(output.stdout).ok()?;
+    let trimmed = name.trim();
+    (!trimmed.is_empty()).then(|| SharedString::from(trimmed.to_owned()))
 }

@@ -1,22 +1,14 @@
-//! Syntax highlighting for raw Markdown inside a `text_editor`.
+//! Syntax highlighting for raw Markdown inside the GPUI text editors.
 //!
 //! Used for the line under the cursor in live preview and for the whole
 //! document in source mode. Syntax markers are dimmed, emphasis is shown with
-//! real bold/italic fonts, code is monospaced.
+//! real bold/italic fonts, and code is monospaced.
 
 use std::ops::Range;
 
-use iced::advanced::text::highlighter::{self, Format};
-use iced::font::{Style, Weight};
-use iced::{Color, Font, Theme};
+use gpui::{Font, FontStyle, FontWeight, TextRun};
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Settings {
-    /// Use a monospace base font (source mode) instead of the proportional one.
-    pub mono: bool,
-    /// The active find result, in editor-local line and byte coordinates.
-    pub find_match: Option<(usize, Range<usize>)>,
-}
+use crate::theme::{Tokens, hsla, with_alpha};
 
 type Spans = Vec<(Range<usize>, Kind)>;
 
@@ -25,7 +17,7 @@ struct Found {
     spans: Spans,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Marker,
     Heading,
@@ -39,107 +31,138 @@ pub enum Kind {
     FindMatch,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Highlight {
-    kind: Kind,
-    mono: bool,
+/// Convert one raw Markdown line into contiguous GPUI [`TextRun`]s covering the
+/// full byte length of `line`, plus whether the next line starts inside a fence.
+pub fn line_runs(
+    line: &str,
+    fenced: bool,
+    find_match: Option<Range<usize>>,
+    base_font: &Font,
+    mono_font: &Font,
+    look: &Tokens,
+) -> (Vec<TextRun>, bool) {
+    let (spans, fenced_after) = spans(line, fenced);
+    if line.is_empty() {
+        return (Vec::new(), fenced_after);
+    }
+
+    let find_match = find_match.filter(|r| !r.is_empty() && line.get(r.clone()).is_some());
+    let merged = merge_find_match(line.len(), &spans, find_match);
+    let runs = merged
+        .into_iter()
+        .filter(|(range, _)| !range.is_empty())
+        .map(|(range, kind)| make_run(range.len(), kind, base_font, mono_font, look))
+        .collect();
+    (runs, fenced_after)
 }
 
-pub struct Highlighter {
-    mono: bool,
-    current: usize,
-    find_match: Option<(usize, Range<usize>)>,
-    /// `in_fence[i]` = whether line `i` starts inside a fenced code block.
-    in_fence: Vec<bool>,
-}
-
-impl highlighter::Highlighter for Highlighter {
-    type Settings = Settings;
-    type Highlight = Highlight;
-    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Highlight)>;
-
-    fn new(settings: &Settings) -> Self {
-        Self {
-            mono: settings.mono,
-            current: 0,
-            find_match: settings.find_match.clone(),
-            in_fence: vec![false],
+/// Merge syntax spans with an optional active find-match overlay into sorted,
+/// contiguous, non-overlapping ranges covering `0..len`.
+fn merge_find_match(
+    len: usize,
+    syntax: &[(Range<usize>, Kind)],
+    find: Option<Range<usize>>,
+) -> Vec<(Range<usize>, Option<Kind>)> {
+    // First fill gaps in `syntax` so every byte in 0..len has an optional Kind.
+    let mut base: Vec<(Range<usize>, Option<Kind>)> = Vec::with_capacity(syntax.len() * 2 + 1);
+    let mut cursor = 0;
+    for (range, kind) in syntax {
+        let start = range.start.clamp(cursor, len);
+        let end = range.end.clamp(start, len);
+        if start > cursor {
+            base.push((cursor..start, None));
+        }
+        if end > start {
+            base.push((start..end, Some(*kind)));
+            cursor = end;
         }
     }
-
-    fn update(&mut self, settings: &Settings) {
-        *self = Self::new(settings);
+    if cursor < len {
+        base.push((cursor..len, None));
     }
 
-    fn change_line(&mut self, line: usize) {
-        self.current = self.current.min(line);
-        self.in_fence.truncate(self.current + 1);
-    }
-
-    fn highlight_line(&mut self, line: &str) -> Self::Iterator<'_> {
-        let fenced = self.in_fence.get(self.current).copied().unwrap_or(false);
-        let (mut spans, fenced_after) = spans(line, fenced);
-        // Selection painting requires editor focus in iced. Use a text
-        // highlight so the result remains visible while typing in Find.
-        if let Some((index, range)) = &self.find_match
-            && *index == self.current
-            && line.get(range.clone()).is_some()
-        {
-            spans.push((range.clone(), Kind::FindMatch));
-        }
-
-        self.in_fence.truncate(self.current + 1);
-        self.in_fence.push(fenced_after);
-        self.current += 1;
-
-        let mono = self.mono;
-        spans
-            .into_iter()
-            .map(|(r, kind)| (r, Highlight { kind, mono }))
-            .collect::<Vec<_>>()
-            .into_iter()
-    }
-
-    fn current_line(&self) -> usize {
-        self.current
-    }
-}
-
-pub fn to_format(highlight: &Highlight, theme: &Theme) -> Format<Font> {
-    let base = if highlight.mono {
-        Font::MONOSPACE
-    } else {
-        crate::NOTE_FONT
+    let Some(find_range) = find else {
+        return base;
     };
-    let (color, font) = look_of(highlight.kind, base, theme);
-    Format { color, font }
-}
 
-fn look_of(kind: Kind, base: Font, theme: &Theme) -> (Option<Color>, Option<Font>) {
-    let ink = theme.extended_palette().background.base.text;
-    match kind {
-        Kind::Marker => (Some(ink.scale_alpha(0.4)), None),
-        Kind::Heading | Kind::Bold => (None, Some(bold_font(base))),
-        Kind::Italic => (None, Some(italic_font(base))),
-        Kind::Code | Kind::CodeLine => (Some(theme.palette().success), Some(Font::MONOSPACE)),
-        Kind::Link => (Some(theme.palette().primary), None),
-        Kind::Quote => (Some(ink.scale_alpha(0.75)), Some(italic_font(base))),
-        Kind::Strike => (Some(ink.scale_alpha(0.55)), None),
-        Kind::FindMatch => (Some(theme.palette().warning), Some(bold_font(base))),
+    // Overlay `FindMatch` cleanly across any intersecting segments.
+    let mut out = Vec::with_capacity(base.len() + 2);
+    for (range, kind) in base {
+        if range.end <= find_range.start || range.start >= find_range.end {
+            out.push((range, kind));
+            continue;
+        }
+        if range.start < find_range.start {
+            out.push((range.start..find_range.start, kind));
+        }
+        let hit_start = range.start.max(find_range.start);
+        let hit_end = range.end.min(find_range.end);
+        if hit_end > hit_start {
+            out.push((hit_start..hit_end, Some(Kind::FindMatch)));
+        }
+        if range.end > find_range.end {
+            out.push((find_range.end..range.end, kind));
+        }
     }
+    out
 }
 
-fn bold_font(base: Font) -> Font {
-    Font {
-        weight: Weight::Bold,
-        ..base
+fn make_run(
+    len: usize,
+    kind: Option<Kind>,
+    base_font: &Font,
+    mono_font: &Font,
+    look: &Tokens,
+) -> TextRun {
+    let mut font = base_font.clone();
+    let mut color = look.ink;
+    let mut background_color = None;
+    let mut strikethrough = None;
+
+    if let Some(kind) = kind {
+        match kind {
+            Kind::Marker => {
+                color = with_alpha(look.ink, 0.4);
+            }
+            Kind::Heading | Kind::Bold => {
+                font.weight = FontWeight::BOLD;
+            }
+            Kind::Italic => {
+                font.style = FontStyle::Italic;
+            }
+            Kind::Code | Kind::CodeLine => {
+                color = look.success;
+                font = mono_font.clone();
+            }
+            Kind::Link => {
+                color = look.link;
+            }
+            Kind::Quote => {
+                color = with_alpha(look.ink, 0.75);
+                font.style = FontStyle::Italic;
+            }
+            Kind::Strike => {
+                color = with_alpha(look.ink, 0.55);
+                strikethrough = Some(gpui::StrikethroughStyle {
+                    thickness: gpui::px(1.0),
+                    color: Some(hsla(color)),
+                });
+            }
+            Kind::FindMatch => {
+                color = look.warning;
+                font.weight = FontWeight::BOLD;
+                background_color = Some(hsla(with_alpha(look.warning, 0.22)));
+            }
+        }
     }
-}
 
-fn italic_font(base: Font) -> Font {
-    Font {
-        style: Style::Italic,
-        ..base
+    TextRun {
+        len,
+        font,
+        color: hsla(color),
+        background_color,
+        underline: None,
+        strikethrough,
     }
 }
 
@@ -166,6 +189,19 @@ pub fn spans(line: &str, fenced: bool) -> (Vec<(Range<usize>, Kind)>, bool) {
     list_item(line, &mut pos, &mut out);
     inline(line, pos, fill, &mut out);
     (out, false)
+}
+
+/// Track whether each line in `lines` starts inside a fenced code block.
+pub fn fence_states(lines: &[String]) -> Vec<bool> {
+    let mut states = Vec::with_capacity(lines.len());
+    let mut in_fence = false;
+    for line in lines {
+        states.push(in_fence);
+        if is_fence(line) {
+            in_fence = !in_fence;
+        }
+    }
+    states
 }
 
 fn fence_line(line: &str, fenced: bool) -> Option<(Spans, bool)> {
@@ -429,6 +465,7 @@ fn delimited(line: &str, i: usize, delim: &str, kind: Kind) -> Option<Found> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::{Appearance, tokens};
 
     fn kinds(line: &str) -> Vec<(&str, Kind)> {
         spans(line, false)
@@ -476,5 +513,19 @@ mod tests {
         assert!(spans("```rust", false).1);
         assert!(spans("let x = 1;", true).1);
         assert!(!spans("```", true).1);
+    }
+
+    #[test]
+    fn line_runs_always_cover_exact_line_bytes_with_find_match() {
+        let base = gpui::font("sans-serif");
+        let mono = gpui::font("monospace");
+        let look = tokens(Appearance::Dark);
+        let line = "see **café** and `code`";
+        let cafe_start = line.find("café").unwrap();
+        let cafe_end = cafe_start + "café".len();
+        let (runs, fenced) = line_runs(line, false, Some(cafe_start..cafe_end), &base, &mono, &look);
+        assert!(!fenced);
+        assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), line.len());
+        assert!(runs.iter().any(|r| r.background_color.is_some()));
     }
 }

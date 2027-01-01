@@ -1,10 +1,11 @@
 //! Pasted images, saved next to the note and shown in live preview.
 //!
-//! iced's clipboard only carries text, so an image paste is read with
-//! `wl-paste` (Wayland) or `xclip` (X11). The bytes go in a hidden `.images`
-//! folder beside the note. A drag stores the display width on the link
-//! (`![](.images/name.png?w=320)`). The file lookup ignores `?` and `#`.
-//! The image widget keeps the height in ratio; a drag only changes the width.
+//! Clipboard images are read natively through GPUI when available, with
+//! `wl-paste` (Wayland) or `xclip` (X11) as a fallback on Linux. The bytes go
+//! in a hidden `.images` folder beside the note. A drag stores the display
+//! width on the link (`![](.images/name.png?w=320)`). The file lookup ignores
+//! `?` and `#`. Image rendering keeps the height in ratio; a drag only changes
+//! the width.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -429,7 +430,19 @@ fn dest_span(line: &str, dest_at: usize) -> Option<(usize, usize)> {
     Some((dest_at, end))
 }
 
-/// Width to draw. The image widget derives the height.
+/// File extension for a GPUI [`gpui::ImageFormat`], when it is an image type we store.
+pub fn extension_for_format(format: gpui::ImageFormat) -> Option<&'static str> {
+    match format {
+        gpui::ImageFormat::Png => Some("png"),
+        gpui::ImageFormat::Jpeg => Some("jpg"),
+        gpui::ImageFormat::Gif => Some("gif"),
+        gpui::ImageFormat::Webp => Some("webp"),
+        gpui::ImageFormat::Bmp => Some("bmp"),
+        _ => None,
+    }
+}
+
+/// Width to draw. Image rendering derives the height.
 pub fn display_width(stored: Option<f32>) -> f32 {
     stored
         .unwrap_or(IMAGE_WIDTH)
@@ -440,12 +453,21 @@ pub fn display_width(stored: Option<f32>) -> f32 {
 mod tests {
     use std::path::PathBuf;
 
-    use iced::widget::markdown;
+    use pulldown_cmark::{Event, Parser, Tag};
 
     use super::{
         ImageBytes, classify, copied_image_file, display_width, first_local_image, image_path,
         image_width, offered_image_type, paste_snippet, save_image, set_image_width,
     };
+
+    fn parsed_image_urls(markdown: &str) -> Vec<String> {
+        Parser::new(markdown)
+            .filter_map(|event| match event {
+                Event::Start(Tag::Image { dest_url, .. }) => Some(dest_url.into_string()),
+                _ => None,
+            })
+            .collect()
+    }
 
     #[test]
     fn paste_snippet_is_its_own_line() {
@@ -554,11 +576,10 @@ mod tests {
 
     #[test]
     fn a_lone_image_line_parses_as_an_image() {
-        let items: Vec<_> = markdown::parse("![](.images/paste-1.png)").collect();
-        assert!(matches!(
-            items.as_slice(),
-            [markdown::Item::Image { url, .. }] if url == ".images/paste-1.png"
-        ));
+        assert_eq!(
+            parsed_image_urls("![](.images/paste-1.png)"),
+            [".images/paste-1.png"]
+        );
     }
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -597,10 +618,9 @@ mod tests {
             Some("![](.images/my%20shot.png?w=90)")
         );
 
-        let items: Vec<_> = markdown::parse("![](.images/a.png?w=320)").collect();
-        assert!(matches!(
-            items.as_slice(),
-            [markdown::Item::Image { url, .. }] if url == ".images/a.png?w=320"
-        ));
+        assert_eq!(
+            parsed_image_urls("![](.images/a.png?w=320)"),
+            [".images/a.png?w=320"]
+        );
     }
 }

@@ -5,9 +5,12 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-iced = { version = "0.14", features = ["tokio", "svg", "markdown", "highlighter", "advanced", "image"] }
+anyhow = "1"
+gpui = "0.3"
+gpui_platform = { version = "0.3", default-features = false, features = ["font-kit", "wayland", "x11"] }
+pulldown-cmark = "0.13"
 regex = "1"
-rfd = "0.17"
+unicode-segmentation = "1"
 
 [profile.release]
 strip = true

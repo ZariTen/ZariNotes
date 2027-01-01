@@ -1,9 +1,12 @@
-//! Small inline SVG icons (from Lucide, ISC license), tinted to the theme.
+//! Embedded inline SVG icons (from Lucide, ISC license), served via a GPUI
+//! [`AssetSource`] and tinted with theme colors on the GPU.
 
-use std::sync::LazyLock;
+use std::borrow::Cow;
 
-use iced::widget::svg::{self, Svg};
-use iced::{Color, Theme};
+use anyhow::Result;
+use gpui::{AssetSource, SharedString, Styled, Svg, px, svg};
+
+use crate::theme::{Color, Tokens, with_alpha};
 
 const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>"#;
 
@@ -24,155 +27,143 @@ const PEN_LINE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 
 const LINK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>"#;
 
+const PLUS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#;
+
+const SETTINGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 3-.6 2.4-2 .9-2.2-.7-2 3.4 1.7 1.7v2.6L2.2 15l2 3.4 2.2-.7 2 .9L9 21h4l.6-2.4 2-.9 2.2.7 2-3.4-1.7-1.7v-2.6L19.8 9l-2-3.4-2.2.7-2-.9L13 3Z"/><circle cx="11" cy="12" r="3"/></svg>"#;
+
+const CLOSE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>"#;
+
+const CHECK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>"#;
+
 /// Monochrome version of `assets/icon.svg`, tinted to the active theme.
 const BRAND_MARK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M 134 86 L 94 92 A 34 34 0 0 0 65 130 L 106 426 A 34 34 0 0 0 144 455 L 222 444" fill="none" stroke="white" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M 174 62 H 340 L 444 166 V 408 A 34 34 0 0 1 410 442 H 174 A 34 34 0 0 1 140 408 V 96 A 34 34 0 0 1 174 62 Z" fill="none" stroke="white" stroke-width="24" stroke-linejoin="round"/><path d="M 340 62 V 142 A 24 24 0 0 0 364 166 H 444 Z" fill="white" stroke="white" stroke-width="12" stroke-linejoin="round"/><path d="M 184 54 H 224 V 130 L 204 114 L 184 130 Z" fill="white"/><path d="M 218 212 H 362 L 218 358 H 362" fill="none" stroke="white" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
-static FOLDER_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(FOLDER.as_bytes()));
-static FOLDER_OPEN_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(FOLDER_OPEN.as_bytes()));
-static FILE_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(FILE_TEXT.as_bytes()));
-static CHEVRON_RIGHT_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(CHEVRON_RIGHT.as_bytes()));
-static CHEVRON_DOWN_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(CHEVRON_DOWN.as_bytes()));
-static REFRESH_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(REFRESH.as_bytes()));
-static RESIZE_CORNER_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(RESIZE_CORNER.as_bytes()));
-static PEN_LINE_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(PEN_LINE.as_bytes()));
-static LINK_H: LazyLock<svg::Handle> = LazyLock::new(|| svg::Handle::from_memory(LINK.as_bytes()));
-static BRAND_MARK_H: LazyLock<svg::Handle> =
-    LazyLock::new(|| svg::Handle::from_memory(BRAND_MARK.as_bytes()));
+const ALL_ICONS: &[(&str, &str)] = &[
+    ("icons/folder.svg", FOLDER),
+    ("icons/folder-open.svg", FOLDER_OPEN),
+    ("icons/file-text.svg", FILE_TEXT),
+    ("icons/chevron-right.svg", CHEVRON_RIGHT),
+    ("icons/chevron-down.svg", CHEVRON_DOWN),
+    ("icons/refresh.svg", REFRESH),
+    ("icons/resize-corner.svg", RESIZE_CORNER),
+    ("icons/pen-line.svg", PEN_LINE),
+    ("icons/link.svg", LINK),
+    ("icons/plus.svg", PLUS),
+    ("icons/settings.svg", SETTINGS),
+    ("icons/close.svg", CLOSE),
+    ("icons/check.svg", CHECK),
+    ("icons/brand-mark.svg", BRAND_MARK),
+];
 
-fn icon<'a>(handle: &svg::Handle, size: f32, color: impl Fn(&Theme) -> Color + 'a) -> Svg<'a> {
-    Svg::new(handle.clone())
-        .width(size)
-        .height(size)
-        .style(move |theme, _status| svg::Style {
-            color: Some(color(theme)),
-        })
-}
+/// In-memory GPUI asset source serving all embedded SVG icons with zero disk I/O.
+pub struct ZariAssets;
 
-fn ink(alpha: f32) -> impl Fn(&Theme) -> Color {
-    move |theme| {
-        theme
-            .extended_palette()
-            .background
-            .base
-            .text
-            .scale_alpha(alpha)
+impl AssetSource for ZariAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        Ok(ALL_ICONS
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, data)| Cow::Borrowed(data.as_bytes())))
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        Ok(ALL_ICONS
+            .iter()
+            .filter(|(name, _)| name.starts_with(path))
+            .map(|(name, _)| SharedString::new_static(name))
+            .collect())
     }
 }
 
-/// Folder icon in the theme's accent color.
-pub fn folder<'a>(open: bool) -> Svg<'a> {
-    icon(folder_handle(open), 16.0, accent)
+fn icon(path: &'static str, size: f32, color: Color) -> Svg {
+    svg()
+        .path(path)
+        .size(px(size))
+        .flex_shrink_0()
+        .text_color(color)
+}
+
+/// Folder icon in the theme's accent/link color.
+pub fn folder(open: bool, look: &Tokens) -> Svg {
+    let path = if open {
+        "icons/folder-open.svg"
+    } else {
+        "icons/folder.svg"
+    };
+    icon(path, 16.0, look.link)
 }
 
 /// Note icon; accent-tinted when the row is the open note.
-pub fn file<'a>(selected: bool) -> Svg<'a> {
-    icon(&FILE_H, 16.0, move |theme| file_color(selected, theme))
+pub fn file(selected: bool, look: &Tokens) -> Svg {
+    let color = if selected {
+        look.link
+    } else {
+        with_alpha(look.ink, 0.8)
+    };
+    icon("icons/file-text.svg", 16.0, color)
 }
 
 /// Disclosure chevron. Brighter when the folder is expanded.
-pub fn chevron<'a>(open: bool) -> Svg<'a> {
-    icon(chevron_handle(open), 14.0, ink(chevron_alpha(open)))
-}
-
-fn folder_handle(open: bool) -> &'static svg::Handle {
-    if open { &FOLDER_OPEN_H } else { &FOLDER_H }
-}
-
-fn chevron_handle(open: bool) -> &'static svg::Handle {
-    if open {
-        &CHEVRON_DOWN_H
+pub fn chevron(open: bool, look: &Tokens) -> Svg {
+    let path = if open {
+        "icons/chevron-down.svg"
     } else {
-        &CHEVRON_RIGHT_H
-    }
-}
-
-fn chevron_alpha(open: bool) -> f32 {
-    if open { 0.85 } else { 0.5 }
-}
-
-fn accent(theme: &Theme) -> Color {
-    crate::theme::tokens_of(theme).link
-}
-
-fn file_color(selected: bool, theme: &Theme) -> Color {
-    if selected {
-        accent(theme)
-    } else {
-        theme
-            .extended_palette()
-            .background
-            .base
-            .text
-            .scale_alpha(0.8)
-    }
+        "icons/chevron-right.svg"
+    };
+    let alpha = if open { 0.85 } else { 0.5 };
+    icon(path, 14.0, with_alpha(look.ink, alpha))
 }
 
 /// Header action: pick a different workspace folder.
-pub fn open_folder<'a>() -> Svg<'a> {
-    icon(&FOLDER_OPEN_H, 16.0, ink(0.9))
+pub fn open_folder(look: &Tokens) -> Svg {
+    icon("icons/folder-open.svg", 16.0, with_alpha(look.ink, 0.9))
 }
 
 /// Primary button icon: open a workspace folder on an accent fill.
-pub fn open_folder_on_accent<'a>() -> Svg<'a> {
-    icon(&FOLDER_OPEN_H, 16.0, |theme| {
-        crate::theme::tokens_of(theme).accent_text
-    })
+pub fn open_folder_on_accent(look: &Tokens) -> Svg {
+    icon("icons/folder-open.svg", 16.0, look.accent_text)
 }
 
 /// Welcome guide icon: Live and Source Markdown editing.
-pub fn pen_line<'a>() -> Svg<'a> {
-    icon(&PEN_LINE_H, 16.0, accent)
+pub fn pen_line(look: &Tokens) -> Svg {
+    icon("icons/pen-line.svg", 16.0, look.link)
 }
 
 /// Welcome guide icon: wikilinks and backlinks.
-pub fn link<'a>() -> Svg<'a> {
-    icon(&LINK_H, 16.0, accent)
+pub fn link(look: &Tokens) -> Svg {
+    icon("icons/link.svg", 16.0, look.link)
 }
 
 /// Theme-tinted ZariNotes emblem for the welcome screen.
-pub fn brand_mark<'a>() -> Svg<'a> {
-    icon(&BRAND_MARK_H, 38.0, accent)
+pub fn brand_mark(look: &Tokens) -> Svg {
+    icon("icons/brand-mark.svg", 38.0, look.link)
 }
 
 /// Header action: rescan the workspace.
-pub fn refresh<'a>() -> Svg<'a> {
-    icon(&REFRESH_H, 15.0, ink(0.9))
+pub fn refresh(look: &Tokens) -> Svg {
+    icon("icons/refresh.svg", 15.0, with_alpha(look.ink, 0.9))
 }
 
 /// The sidebar's primary writing action.
-pub fn plus<'a>() -> Svg<'a> {
-    static PLUS: LazyLock<svg::Handle> = LazyLock::new(|| {
-        svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#)
-    });
-    icon(&PLUS, 16.0, |theme| {
-        crate::theme::tokens_of(theme).accent_text
-    })
+pub fn plus(look: &Tokens) -> Svg {
+    icon("icons/plus.svg", 16.0, look.accent_text)
 }
 
 /// Appearance preferences.
-pub fn settings<'a>() -> Svg<'a> {
-    static SETTINGS: LazyLock<svg::Handle> = LazyLock::new(|| {
-        svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 3-.6 2.4-2 .9-2.2-.7-2 3.4 1.7 1.7v2.6L2.2 15l2 3.4 2.2-.7 2 .9L9 21h4l.6-2.4 2-.9 2.2.7 2-3.4-1.7-1.7v-2.6L19.8 9l-2-3.4-2.2.7-2-.9L13 3Z"/><circle cx="11" cy="12" r="3"/></svg>"#)
-    });
-    icon(&SETTINGS, 16.0, ink(0.85))
+pub fn settings(look: &Tokens) -> Svg {
+    icon("icons/settings.svg", 16.0, with_alpha(look.ink, 0.85))
 }
 
-pub fn close<'a>() -> Svg<'a> {
-    static CLOSE: LazyLock<svg::Handle> = LazyLock::new(|| {
-        svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>"#)
-    });
-    icon(&CLOSE, 16.0, ink(0.85))
+pub fn close(look: &Tokens) -> Svg {
+    icon("icons/close.svg", 16.0, with_alpha(look.ink, 0.85))
 }
 
 /// Pull tab for the bottom-right corner of an image.
-pub fn resize_corner<'a>() -> Svg<'a> {
-    icon(&RESIZE_CORNER_H, 12.0, ink(0.9))
+pub fn resize_corner(look: &Tokens) -> Svg {
+    icon("icons/resize-corner.svg", 12.0, with_alpha(look.ink, 0.9))
+}
+
+/// Checkmark inside a checked Markdown task checkbox.
+pub fn check(color: Color, size: f32) -> Svg {
+    icon("icons/check.svg", size, color)
 }

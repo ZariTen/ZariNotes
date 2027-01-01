@@ -1,5 +1,5 @@
 {
-  description = "ZariNotes - a minimal Markdown notes app (Rust + iced)";
+  description = "ZariNotes - a minimal Markdown notes app (Rust + GPUI)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -12,9 +12,11 @@
       ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-      # winit/wgpu dlopen these; linking them is not enough.
+      # GPUI links fontconfig/freetype/xkbcommon/xcb and dlopens Wayland/Vulkan/GL.
       runtimeLibs =
         pkgs: with pkgs; [
+          fontconfig
+          freetype
           wayland
           libxkbcommon
           vulkan-loader
@@ -27,12 +29,13 @@
           libxinerama
           libxcb
           libxext
+          zlib
         ];
 
       package =
         pkgs:
         let
-          inherit (pkgs) lib rustPlatform makeWrapper;
+          inherit (pkgs) lib rustPlatform makeWrapper pkg-config;
           libs = runtimeLibs pkgs;
           cargo = builtins.fromTOML (builtins.readFile ./Cargo.toml);
         in
@@ -52,7 +55,12 @@
 
           cargoLock.lockFile = ./Cargo.lock;
 
-          nativeBuildInputs = [ makeWrapper ];
+          nativeBuildInputs = [
+            makeWrapper
+            pkg-config
+          ];
+
+          buildInputs = libs;
 
           # Same install as ./install.sh. Nix only adds the runtime-library wrapper.
           postInstall = ''
@@ -108,6 +116,7 @@
             pkg-config
             wl-clipboard
             xclip
+            fontconfig
           ];
           buildInputs = runtimeLibs pkgs;
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs pkgs);
