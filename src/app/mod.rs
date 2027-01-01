@@ -4,6 +4,7 @@ mod create;
 mod document;
 mod find;
 mod paste;
+mod settings;
 mod sidebar;
 mod style;
 mod view;
@@ -218,6 +219,7 @@ pub(crate) struct ZariNotes {
     pub(super) appearance: Appearance,
     pub(super) customization: theme::Customization,
     pub(super) fonts: Fonts,
+    pub(super) settings: settings::SettingsState,
     /// Whether the backlink list under the editor is expanded. Kept across notes.
     pub(super) backlinks_open: bool,
     pub(super) last_title: String,
@@ -279,6 +281,8 @@ impl ZariNotes {
             StartupWorkspace::None => (None, None),
         };
 
+        let settings = settings::SettingsState::new(customization.colors(appearance), cx);
+
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             workspace: None,
@@ -309,6 +313,7 @@ impl ZariNotes {
             appearance,
             customization,
             fonts,
+            settings,
             backlinks_open: load_backlinks_open(),
             last_title: String::new(),
             last_window_size: size(px(1180.0), px(780.0)),
@@ -447,6 +452,7 @@ impl ZariNotes {
             return;
         }
         self.appearance = appearance;
+        self.sync_settings_colors(cx);
         save_appearance(appearance);
         self.sync_global_theme(cx);
         cx.notify();
@@ -514,6 +520,9 @@ impl ZariNotes {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.close_settings_layer(cx) {
+            return;
+        }
         if self.create.take().is_some() {
             cx.notify();
             return;
@@ -525,9 +534,5 @@ impl ZariNotes {
         self.filter.clear();
         self.search_input.update(cx, |input, cx| input.set_value("", cx));
         cx.notify();
-    }
-
-    pub(super) fn open_settings(&mut self, _cx: &mut Context<Self>) {
-        // Implemented in Commit 6 (`app/settings.rs`).
     }
 }

@@ -50,6 +50,9 @@ impl Render for ZariNotes {
         if let Some(popup) = self.popup_overlay(cx) {
             root = root.child(popup);
         }
+        if let Some(settings) = self.settings_overlay(cx) {
+            root = root.child(settings);
+        }
 
         root
     }

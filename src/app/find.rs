@@ -82,7 +82,7 @@ impl Find {
 
 impl ZariNotes {
     pub(super) fn open_find(&mut self, cx: &mut Context<Self>) {
-        if self.doc.is_none() || self.create.is_some() {
+        if self.doc.is_none() || self.create.is_some() || self.settings.open {
             return;
         }
         self.find.get_or_insert_with(Find::default);
