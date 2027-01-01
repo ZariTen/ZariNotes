@@ -477,6 +477,7 @@ impl ZariNotes {
                         cx.notify();
                     });
                 })
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(card)
                 .into_any_element(),
         )

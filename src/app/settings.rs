@@ -1,8 +1,11 @@
 //! Appearance, font, and live color customization modal.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Context, CursorStyle, Entity, FontWeight, MouseButton, ScrollHandle, Subscription,
-    div, prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, CursorStyle, Entity, FontWeight, MouseButton, Pixels,
+    ScrollHandle, Subscription, anchored, canvas, div, point, prelude::*, px,
 };
 
 use super::ZariNotes;
@@ -22,6 +25,13 @@ pub(super) enum FontTarget {
 }
 
 impl FontTarget {
+    fn index(self) -> usize {
+        match self {
+            FontTarget::Interface => 0,
+            FontTarget::Note => 1,
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             FontTarget::Interface => "Interface font",
@@ -59,6 +69,8 @@ pub(super) struct SettingsState {
     font_options: Vec<String>,
     body_scroll: ScrollHandle,
     font_menu_scroll: ScrollHandle,
+    /// Last painted window-space bounds of each font trigger button, indexed by [`FontTarget::index`].
+    font_trigger_bounds: [Rc<Cell<Option<Bounds<Pixels>>>>; 2],
 }
 
 impl SettingsState {
@@ -96,6 +108,7 @@ impl SettingsState {
             font_options: Vec::new(),
             body_scroll: ScrollHandle::new(),
             font_menu_scroll: ScrollHandle::new(),
+            font_trigger_bounds: std::array::from_fn(|_| Rc::new(Cell::new(None))),
         }
     }
 
@@ -167,8 +180,13 @@ impl ZariNotes {
 
     fn toggle_font_menu(&mut self, target: FontTarget, cx: &mut Context<Self>) {
         self.settings.open_picker = None;
-        self.settings.open_font_menu =
-            (self.settings.open_font_menu != Some(target)).then_some(target);
+        let next = (self.settings.open_font_menu != Some(target)).then_some(target);
+        if next.is_some() {
+            self.settings
+                .font_menu_scroll
+                .set_offset(point(px(0.0), px(0.0)));
+        }
+        self.settings.open_font_menu = next;
         cx.notify();
     }
 
@@ -335,27 +353,34 @@ impl ZariNotes {
             .gap(px(18.0))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(header)
             .child(body)
             .child(footer);
 
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .occlude()
-                .bg(with_alpha(theme::BLACK, 0.4))
-                .p(px(24.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    entity_backdrop.update(cx, |app, cx| app.close_settings(cx));
-                })
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .child(card)
-                .into_any_element(),
-        )
+        let mut overlay = div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(with_alpha(theme::BLACK, 0.4))
+            .p(px(24.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                entity_backdrop.update(cx, |app, cx| app.close_settings(cx));
+            })
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(card);
+
+        if let Some(target) = self.settings.open_font_menu
+            && let Some(trigger_bounds) = self.settings.font_trigger_bounds[target.index()].get()
+        {
+            overlay = overlay.child(self.font_menu_overlay(target, trigger_bounds, &theme, cx));
+        }
+
+        Some(overlay.into_any_element())
     }
 
     fn settings_panel(&self, theme: &AppTheme, cx: &mut Context<Self>) -> AnyElement {
@@ -481,8 +506,19 @@ impl ZariNotes {
             FontTarget::Note => "font-picker-note",
         };
 
+        let trigger_bounds = self.settings.font_trigger_bounds[target.index()].clone();
+        let bounds_probe = canvas(
+            move |bounds, _window, _cx| {
+                trigger_bounds.set(Some(bounds));
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+
         let trigger = div()
             .id(id)
+            .relative()
             .w(px(180.0))
             .px(px(10.0))
             .py(px(8.0))
@@ -505,17 +541,19 @@ impl ZariNotes {
                 cx.stop_propagation();
                 entity_toggle.update(cx, |app, cx| app.toggle_font_menu(target, cx));
             })
+            .child(bounds_probe)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
+                    .text_ellipsis()
                     .child(chosen.to_owned()),
             )
             .child(icons::chevron(open, look));
 
-        let row = div()
+        div()
             .w_full()
             .flex()
             .flex_row()
@@ -529,11 +567,25 @@ impl ZariNotes {
                     .text_color(look.ink)
                     .child(target.label()),
             )
-            .child(trigger);
+            .child(trigger)
+            .into_any_element()
+    }
 
-        if !open {
-            return row.into_any_element();
-        }
+    /// Floating font selector anchored to its trigger button so opening it never
+    /// shifts settings layout and scrolling stays strictly inside the list.
+    fn font_menu_overlay(
+        &self,
+        target: FontTarget,
+        trigger_bounds: Bounds<Pixels>,
+        theme: &AppTheme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let look = &theme.look;
+        let options = &self.settings.font_options;
+        let chosen = target
+            .choice(&self.fonts)
+            .filter(|family| options.contains(family))
+            .map_or(SYSTEM_DEFAULT, String::as_str);
 
         let menu_items: Vec<AnyElement> = options
             .iter()
@@ -547,6 +599,9 @@ impl ZariNotes {
                     .id(("font-opt", idx))
                     .w_full()
                     .flex_shrink_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .px(px(10.0))
                     .py(px(6.0))
                     .rounded(px(6.0))
@@ -565,40 +620,66 @@ impl ZariNotes {
             })
             .collect();
 
-        let dropdown = div().w_full().flex().justify_end().child(
-            menu_card(look)
-                .relative()
-                .w(px(220.0))
-                .max_h(px(220.0))
-                .p(px(4.0))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .id("settings-font-menu-scroll")
-                        .w_full()
-                        .max_h(px(210.0))
-                        .overflow_y_scroll()
-                        .track_scroll(&self.settings.font_menu_scroll)
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
-                        .children(menu_items),
-                )
-                .child(vertical_scrollbar(
-                    &self.settings.font_menu_scroll,
-                    look,
-                    5.0,
-                )),
-        );
-
-        div()
-            .w_full()
+        let dropdown = menu_card(look)
+            .relative()
+            .occlude()
+            .w(px(280.0))
+            .max_h(px(240.0))
+            .p(px(4.0))
             .flex()
             .flex_col()
-            .gap(px(6.0))
-            .child(row)
-            .child(dropdown)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .id("settings-font-menu-scroll")
+                    .w_full()
+                    .max_h(px(230.0))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.settings.font_menu_scroll)
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .pr(px(10.0))
+                    .children(menu_items),
+            )
+            .child(vertical_scrollbar(
+                &self.settings.font_menu_scroll,
+                look,
+                5.0,
+            ));
+
+        let entity_close_left = cx.entity();
+        let entity_close_right = cx.entity();
+        div()
+            .id("settings-font-menu-backdrop")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                cx.stop_propagation();
+                entity_close_left.update(cx, |app, cx| {
+                    app.settings.open_font_menu = None;
+                    cx.notify();
+                });
+            })
+            .on_mouse_down(MouseButton::Right, move |_, _, cx| {
+                cx.stop_propagation();
+                entity_close_right.update(cx, |app, cx| {
+                    app.settings.open_font_menu = None;
+                    cx.notify();
+                });
+            })
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(
+                anchored()
+                    .anchor(Anchor::TopRight)
+                    .attach(trigger_bounds, Anchor::BottomRight)
+                    .offset(point(px(0.0), px(6.0)))
+                    .snap_to_window_with_margin(px(12.0))
+                    .child(dropdown),
+            )
             .into_any_element()
     }
 
