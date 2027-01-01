@@ -6,7 +6,9 @@
 #![allow(dead_code)]
 
 mod config;
+mod editor;
 mod highlight;
+mod history;
 mod icons;
 mod images;
 mod links;
@@ -22,9 +24,9 @@ use gpui::{
 struct BootstrapView;
 
 impl Render for BootstrapView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let look = theme::tokens(config::load_appearance());
-        let fonts = config::load_fonts();
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<theme::AppTheme>();
+        let look = theme.look;
         div()
             .size_full()
             .flex()
@@ -32,7 +34,7 @@ impl Render for BootstrapView {
             .justify_center()
             .bg(look.canvas)
             .text_color(look.ink)
-            .font_family(system_font::ui_family(&fonts))
+            .font_family(theme.ui_font.clone())
             .child(icons::brand_mark(&look))
     }
 }
@@ -41,6 +43,16 @@ fn main() {
     gpui_platform::application()
         .with_assets(icons::ZariAssets)
         .run(|cx: &mut App| {
+            let appearance = config::load_appearance();
+            let customization = config::load_customization();
+            let fonts = config::load_fonts();
+            cx.set_global(theme::AppTheme::from_config(
+                appearance,
+                customization,
+                &fonts,
+            ));
+            editor::bind_keys(cx);
+
             let bounds = Bounds::centered(None, size(px(1180.0), px(780.0)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

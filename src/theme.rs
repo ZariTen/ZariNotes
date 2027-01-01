@@ -4,7 +4,36 @@
 //! restrained emphasis, while text and semantic tones retain WCAG AA contrast
 //! across the writing surface, sidebar, canvas, and raised controls.
 
-use gpui::{Hsla, Rgba};
+use gpui::{Global, Hsla, Rgba, SharedString};
+
+/// Application-wide active theme tokens and resolved font families, stored as a
+/// GPUI [`Global`] so every component reads them directly without prop drilling.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppTheme {
+    pub look: Tokens,
+    pub ui_font: SharedString,
+    pub note_font: SharedString,
+    pub mono_font: SharedString,
+    pub default_font: SharedString,
+}
+
+impl Global for AppTheme {}
+
+impl AppTheme {
+    pub fn from_config(
+        appearance: Appearance,
+        customization: Customization,
+        fonts: &crate::config::Fonts,
+    ) -> Self {
+        Self {
+            look: tokens_with(appearance, customization.override_for(appearance)),
+            ui_font: crate::system_font::ui_family(fonts),
+            note_font: crate::system_font::note_family(fonts),
+            mono_font: crate::system_font::mono_family(),
+            default_font: crate::system_font::default_family(),
+        }
+    }
+}
 
 /// sRGB color backed directly by GPUI's native [`Rgba`].
 pub type Color = Rgba;
