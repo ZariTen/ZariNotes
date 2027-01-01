@@ -18,5 +18,6 @@ mod theme;
 mod tree;
 
 fn main() {
+    system_font::configure_linux_text_rendering();
     app::run();
 }

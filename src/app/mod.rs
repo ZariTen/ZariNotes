@@ -56,6 +56,7 @@ pub(crate) fn run() {
             let appearance = load_appearance();
             let customization = load_customization();
             let fonts = load_fonts();
+            cx.set_text_rendering_mode(crate::system_font::text_rendering_mode());
             cx.set_global(AppTheme::from_config(appearance, customization, &fonts));
 
             editor::bind_keys(cx);
@@ -74,10 +75,16 @@ pub(crate) fn run() {
                 ..Default::default()
             };
 
-            cx.open_window(options, move |_window, cx| {
+            let open = cx.open_window(options, move |_window, cx| {
                 cx.new(|cx| ZariNotes::new(appearance, customization, fonts, cx))
+            });
+            cx.spawn(async move |cx| {
+                if let Err(err) = open.await {
+                    eprintln!("zarinotes: failed to open window: {err:#}");
+                    cx.update(|cx| cx.quit());
+                }
             })
-            .detach_and_log_err(cx);
+            .detach();
             cx.activate(true);
         });
 }

@@ -2,12 +2,48 @@
 
 use std::sync::OnceLock;
 
-use gpui::{App, Font, FontFeatures, FontStyle, FontWeight, SharedString};
+use gpui::{App, Font, FontFeatures, FontStyle, FontWeight, SharedString, TextRenderingMode};
 
 use crate::config::Fonts;
 
 static DEFAULT_UI: OnceLock<SharedString> = OnceLock::new();
 static DEFAULT_MONO: OnceLock<SharedString> = OnceLock::new();
+
+/// Preferred GPUI text rendering mode for this platform.
+///
+/// GPUI's Linux `CosmicTextSystem` defaults to `Subpixel`, using swash's
+/// unfiltered 3-channel mask regardless of fontconfig's `rgba` setting; on 1x
+/// displays that introduces cyan/orange color fringing and softer stems.
+/// Grayscale antialiasing keeps text crisp and matches system/Iced rendering.
+pub(crate) fn text_rendering_mode() -> TextRenderingMode {
+    if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+        TextRenderingMode::Grayscale
+    } else {
+        TextRenderingMode::PlatformDefault
+    }
+}
+
+/// Configure GPUI's WGPU text gamma/contrast defaults on Linux before any
+/// background threads start, unless the user has explicitly overridden them.
+///
+/// GPUI defaults to DirectWrite-style `gamma = 1.8` / `contrast = 1.0`, which
+/// inflates faint edge alphas on dark backgrounds and softens 1x text. Using
+/// `1.0` / `0.0` preserves crisp sRGB glyph coverage on both dark and light themes.
+pub(crate) fn configure_linux_text_rendering() {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        // SAFETY: Called once at the very start of `main()` before GPUI spawns
+        // any threads, and only sets variables not already provided by the user.
+        unsafe {
+            if std::env::var_os("GPUI_FONTS_GAMMA").is_none() {
+                std::env::set_var("GPUI_FONTS_GAMMA", "1.0");
+            }
+            if std::env::var_os("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST").is_none() {
+                std::env::set_var("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST", "0.0");
+            }
+        }
+    }
+}
 
 /// Platform default sans-serif typeface, always readable regardless of user choice.
 pub(crate) fn default_family() -> SharedString {
