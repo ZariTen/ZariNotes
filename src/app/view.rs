@@ -3,6 +3,7 @@
 
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, MouseButton, Window, div, prelude::*, px,
+    relative,
 };
 
 use super::style::{
@@ -18,7 +19,11 @@ impl Render for ZariNotes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.last_window_size = window.viewport_size();
         self.sync_window_title(window);
-        self.apply_pending_focus(window, cx);
+        if self.pending_focus.is_some() {
+            self.apply_pending_focus(window, cx);
+        } else if window.focused(cx).is_none() {
+            window.focus(&self.focus_handle, cx);
+        }
 
         let theme = cx.global::<AppTheme>().clone();
         let look = theme.look;
@@ -31,10 +36,13 @@ impl Render for ZariNotes {
 
         let mut root = div()
             .relative()
+            .flex()
+            .flex_col()
             .size_full()
             .key_context("ZariNotes")
             .track_focus(&self.focus_handle)
             .font_family(theme.ui_font.clone())
+            .line_height(relative(1.3))
             .bg(look.canvas)
             .text_color(look.ink)
             .p(px(12.0))
@@ -63,6 +71,7 @@ impl ZariNotes {
         let mut page = writing_surface(look)
             .flex_1()
             .min_h_0()
+            .min_w_0()
             .w_full()
             .flex()
             .flex_col();
@@ -87,6 +96,7 @@ impl ZariNotes {
         let mut main = div()
             .flex_1()
             .min_w_0()
+            .min_h_0()
             .h_full()
             .flex()
             .flex_col()
@@ -101,10 +111,16 @@ impl ZariNotes {
             .w(px(SIDEBAR_WIDTH))
             .flex_shrink_0()
             .h_full()
+            .min_h_0()
+            .flex()
+            .flex_col()
             .child(self.sidebar(cx));
 
         div()
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .w_full()
             .flex()
             .flex_row()
             .gap(px(12.0))
@@ -134,6 +150,7 @@ impl ZariNotes {
                 div()
                     .overflow_hidden()
                     .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(13.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(look.ink)
@@ -170,6 +187,7 @@ impl ZariNotes {
 
         div()
             .w_full()
+            .flex_shrink_0()
             .px(px(20.0))
             .py(px(14.0))
             .flex()
@@ -237,6 +255,7 @@ impl ZariNotes {
     pub(super) fn notice_bar(&self, notice: &str, look: &Tokens) -> AnyElement {
         div()
             .w_full()
+            .flex_shrink_0()
             .px(px(20.0))
             .py(px(8.0))
             .overflow_hidden()
@@ -253,7 +272,11 @@ impl ZariNotes {
                 let handle = live.read(cx).scroll_handle().clone();
                 div()
                     .relative()
-                    .size_full()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .flex()
+                    .flex_col()
                     .child(live.clone())
                     .child(vertical_scrollbar(&handle, look, 6.0))
                     .into_any_element()
@@ -262,7 +285,11 @@ impl ZariNotes {
                 let handle = editor.read(cx).scroll_handle().clone();
                 div()
                     .relative()
-                    .size_full()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .flex()
+                    .flex_col()
                     .child(editor.clone())
                     .child(vertical_scrollbar(&handle, look, 6.0))
                     .into_any_element()
@@ -274,6 +301,8 @@ impl ZariNotes {
             .flex_1()
             .min_h_0()
             .w_full()
+            .flex()
+            .flex_col()
             .child(inner)
             .into_any_element()
     }
@@ -281,7 +310,9 @@ impl ZariNotes {
     fn empty_editor(&self, look: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let entity = cx.entity();
         div()
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .flex()
             .items_center()
             .justify_center()
@@ -339,6 +370,8 @@ impl ZariNotes {
                         .relative()
                         .w_full()
                         .max_h(px(112.0))
+                        .flex()
+                        .flex_col()
                         .child(
                             div()
                                 .id("backlinks-scroll")
@@ -363,6 +396,7 @@ impl ZariNotes {
         div()
             .id("backlinks-toggle")
             .w_full()
+            .flex_shrink_0()
             .px(px(4.0))
             .py(px(2.0))
             .rounded(px(6.0))
@@ -415,6 +449,7 @@ impl ZariNotes {
         let mut col = div()
             .id(("backlink", index))
             .w_full()
+            .flex_shrink_0()
             .px(px(8.0))
             .py(px(4.0))
             .rounded(px(6.0))

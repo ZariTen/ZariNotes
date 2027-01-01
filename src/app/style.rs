@@ -3,7 +3,7 @@
 use gpui::{
     AnyElement, AnyView, App, Bounds, BoxShadow, Context, CursorStyle, Div, ElementId, FontWeight,
     IntoElement, MouseButton, MouseDownEvent, ScrollHandle, SharedString, Window, canvas, div,
-    fill, point, prelude::*, px, size,
+    fill, point, prelude::*, px, relative, size,
 };
 
 use crate::theme::{self, AppTheme, Color, Tokens, hsla, with_alpha};
@@ -25,6 +25,7 @@ impl Render for TooltipView {
             .border_1()
             .border_color(look.border)
             .text_size(px(12.0))
+            .line_height(relative(1.3))
             .font_family(theme.ui_font.clone())
             .text_color(look.ink)
             .shadow(card_shadow(look.dark))
@@ -145,6 +146,32 @@ pub(super) fn primary_button(
     enabled: bool,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    primary_button_aligned(id, content, pad_y, pad_x, false, look, enabled, on_click)
+}
+
+pub(super) fn primary_button_left(
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
+    pad_y: f32,
+    pad_x: f32,
+    look: &Tokens,
+    enabled: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    primary_button_aligned(id, content, pad_y, pad_x, true, look, enabled, on_click)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn primary_button_aligned(
+    id: impl Into<ElementId>,
+    content: impl IntoElement,
+    pad_y: f32,
+    pad_x: f32,
+    align_left: bool,
+    look: &Tokens,
+    enabled: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let bg = if enabled {
         look.accent
     } else {
@@ -160,18 +187,18 @@ pub(super) fn primary_button(
         .id(id)
         .flex()
         .flex_row()
+        .flex_shrink_0()
         .items_center()
-        .justify_center()
+        .when(align_left, |el| el.w_full().justify_start())
+        .when(!align_left, |el| el.justify_center())
         .px(px(pad_x))
         .py(px(pad_y))
         .rounded(px(8.0))
         .bg(bg)
-        .border_1()
-        .border_color(bg)
         .text_color(fg)
         .when(enabled, |el| {
             el.cursor(CursorStyle::PointingHand)
-                .hover(move |s| s.bg(hover).border_color(hover))
+                .hover(move |s| s.bg(hover))
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     on_click(window, cx);
@@ -205,6 +232,7 @@ pub(super) fn subtle_button(
         .id(id)
         .flex()
         .flex_row()
+        .flex_shrink_0()
         .items_center()
         .justify_center()
         .px(px(pad_x))
@@ -240,14 +268,13 @@ pub(super) fn danger_button(
         .id(id)
         .flex()
         .flex_row()
+        .flex_shrink_0()
         .items_center()
         .justify_center()
         .px(px(pad_x))
         .py(px(pad_y))
         .rounded(px(8.0))
         .bg(bg)
-        .border_1()
-        .border_color(bg)
         .text_color(fg)
         .cursor(CursorStyle::PointingHand)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -286,6 +313,10 @@ pub(super) fn segment(
     let fg = if active { look.ink } else { look.muted };
     div()
         .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
         .px(px(10.0))
         .py(px(4.0))
         .rounded(px(6.0))

@@ -246,6 +246,7 @@ impl ZariNotes {
 
         let header = div()
             .w_full()
+            .flex_shrink_0()
             .flex()
             .flex_row()
             .items_center()
@@ -269,6 +270,7 @@ impl ZariNotes {
 
         let footer = div()
             .w_full()
+            .flex_shrink_0()
             .flex()
             .flex_row()
             .items_center()
@@ -305,12 +307,18 @@ impl ZariNotes {
             .flex_1()
             .min_h_0()
             .w_full()
+            .flex()
+            .flex_col()
             .child(
                 div()
                     .id("settings-body-scroll")
-                    .size_full()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.settings.body_scroll)
+                    .flex()
+                    .flex_col()
                     .pr(px(16.0))
                     .child(self.settings_panel(&theme, cx)),
             )
@@ -318,13 +326,15 @@ impl ZariNotes {
 
         let card = menu_card(&look)
             .w(px(560.0))
+            .max_w_full()
+            .h_full()
             .max_h(px(640.0))
-            .h(px(600.0))
             .p(px(24.0))
             .flex()
             .flex_col()
             .gap(px(18.0))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(header)
             .child(body)
             .child(footer);
@@ -333,6 +343,7 @@ impl ZariNotes {
             div()
                 .absolute()
                 .inset_0()
+                .occlude()
                 .bg(with_alpha(theme::BLACK, 0.4))
                 .p(px(24.0))
                 .flex()
@@ -341,6 +352,7 @@ impl ZariNotes {
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     entity_backdrop.update(cx, |app, cx| app.close_settings(cx));
                 })
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .child(card)
                 .into_any_element(),
         )
@@ -426,6 +438,7 @@ impl ZariNotes {
 
         let mut body = div()
             .w_full()
+            .flex_shrink_0()
             .flex()
             .flex_col()
             .gap(px(20.0))
@@ -533,6 +546,7 @@ impl ZariNotes {
                 div()
                     .id(("font-opt", idx))
                     .w_full()
+                    .flex_shrink_0()
                     .px(px(10.0))
                     .py(px(6.0))
                     .rounded(px(6.0))
@@ -557,6 +571,8 @@ impl ZariNotes {
                 .w(px(220.0))
                 .max_h(px(220.0))
                 .p(px(4.0))
+                .flex()
+                .flex_col()
                 .child(
                     div()
                         .id("settings-font-menu-scroll")

@@ -25,7 +25,10 @@ impl ZariNotes {
         let look = theme.look;
 
         let mut surface = writing_surface(&look)
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .w_full()
             .flex()
             .flex_col()
             .child(self.welcome_top_bar(&look, cx));
@@ -39,6 +42,7 @@ impl ZariNotes {
         let body = div()
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .items_center()
             .w_full()
             .max_w(px(WELCOME_MAX_WIDTH))
@@ -99,6 +103,7 @@ impl ZariNotes {
     fn welcome_top_bar(&self, look: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         div()
             .w_full()
+            .flex_shrink_0()
             .px(px(18.0))
             .py(px(14.0))
             .flex()
@@ -217,6 +222,7 @@ impl ZariNotes {
         });
 
         div()
+            .w_full()
             .flex()
             .flex_row()
             .flex_wrap()

@@ -187,6 +187,7 @@ impl ZariNotes {
         Some(
             div()
                 .w_full()
+                .flex_shrink_0()
                 .px(px(20.0))
                 .py(px(8.0))
                 .flex()

@@ -8,8 +8,8 @@ use gpui::{
 };
 
 use super::style::{
-    danger_button, divider, icon_button, menu_card, primary_button, subtle_button,
-    vertical_scrollbar,
+    danger_button, divider, icon_button, menu_card, primary_button, primary_button_left,
+    subtle_button, vertical_scrollbar,
 };
 use super::{Clicked, CreateKind, CreatePrompt, CreateStep, ZariNotes};
 use crate::icons;
@@ -22,7 +22,9 @@ impl ZariNotes {
         let entity = cx.entity();
 
         div()
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .p(px(20.0))
             .flex()
             .flex_col()
@@ -40,7 +42,7 @@ impl ZariNotes {
             .child(self.search_bar(&look, cx))
             .child({
                 let entity = cx.entity();
-                primary_button(
+                primary_button_left(
                     "sidebar-new-note",
                     div()
                         .flex()
@@ -70,10 +72,14 @@ impl ZariNotes {
                     .flex_1()
                     .min_h_0()
                     .w_full()
+                    .flex()
+                    .flex_col()
                     .child(
                         div()
                             .id("sidebar-tree-scroll")
-                            .size_full()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
                             .overflow_y_scroll()
                             .track_scroll(&self.sidebar_scroll)
                             .flex()
@@ -108,6 +114,7 @@ impl ZariNotes {
         div()
             .flex()
             .flex_row()
+            .flex_shrink_0()
             .items_center()
             .w_full()
             .gap(px(6.0))
@@ -117,6 +124,7 @@ impl ZariNotes {
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(look.ink)
@@ -145,18 +153,22 @@ impl ZariNotes {
     }
 
     fn search_bar(&self, look: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let input = div().flex_1().min_w_0().child(self.search_input.clone());
         if self.filter.trim().is_empty() {
-            return input.into_any_element();
+            return div()
+                .w_full()
+                .flex_shrink_0()
+                .child(self.search_input.clone())
+                .into_any_element();
         }
         let entity = cx.entity();
         div()
             .flex()
             .flex_row()
+            .flex_shrink_0()
             .items_center()
             .w_full()
             .gap(px(6.0))
-            .child(input)
+            .child(div().flex_1().min_w_0().child(self.search_input.clone()))
             .child(subtle_button(
                 "clear-filter-btn",
                 div().text_size(px(13.0)).child("Clear"),
@@ -175,12 +187,13 @@ impl ZariNotes {
         div()
             .flex()
             .flex_row()
+            .flex_shrink_0()
             .items_center()
             .justify_between()
             .w_full()
             .child(
                 div()
-                    .text_size(px(10.0))
+                    .text_size(px(11.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(look.muted)
                     .child("Notes"),
@@ -214,6 +227,7 @@ impl ZariNotes {
             };
             rows.push(
                 div()
+                    .flex_shrink_0()
                     .px(px(4.0))
                     .py(px(8.0))
                     .text_size(px(13.0))
@@ -289,6 +303,7 @@ impl ZariNotes {
         div()
             .id(id)
             .w_full()
+            .flex_shrink_0()
             .pl(px(8.0 + f32::from(depth) * 16.0))
             .pr(px(8.0))
             .py(px(8.0))
@@ -308,6 +323,9 @@ impl ZariNotes {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(14.0))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(look.ink)
@@ -354,6 +372,7 @@ impl ZariNotes {
         div()
             .id(id)
             .w_full()
+            .flex_shrink_0()
             .pl(px(8.0 + f32::from(depth) * 16.0))
             .pr(px(8.0))
             .py(px(8.0))
@@ -380,6 +399,9 @@ impl ZariNotes {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(14.0))
                     .font_weight(if selected {
                         FontWeight::MEDIUM
@@ -432,6 +454,8 @@ impl ZariNotes {
             .top(pos.y)
             .w(px(width))
             .p(px(popup_pad(prompt.step)))
+            .flex()
+            .flex_col()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(self.popup_body(prompt, &look, cx));
@@ -440,6 +464,7 @@ impl ZariNotes {
             div()
                 .absolute()
                 .inset_0()
+                .occlude()
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     entity_dismiss.update(cx, |app, cx| {
                         app.create = None;
@@ -501,7 +526,13 @@ impl ZariNotes {
 
         if can_delete {
             col = col
-                .child(div().py(px(2.0)).child(divider(look)))
+                .child(
+                    div()
+                        .w_full()
+                        .flex_shrink_0()
+                        .py(px(2.0))
+                        .child(divider(look)),
+                )
                 .child(popup_item(
                     "ctx-delete",
                     "Delete",
@@ -632,6 +663,7 @@ fn popup_item(
     div()
         .id(id)
         .w_full()
+        .flex_shrink_0()
         .px(px(10.0))
         .py(px(6.0))
         .rounded(px(6.0))
